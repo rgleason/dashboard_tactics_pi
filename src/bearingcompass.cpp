@@ -25,6 +25,9 @@
 ***************************************************************************
 */
 
+#include "bearingcompass.h"
+#include "dial.h"
+
 // For compilers that support precompilation, includes "wx/wx.h".
 #include <wx/wxprec.h>
 
@@ -38,18 +41,19 @@
 #include <wx/wx.h>
 #endif
 #include "wx/tokenzr.h"
+#include "performance.h"
 #include <cmath>
 
+extern int g_iMinLaylineWidth;
+extern int g_iMaxLaylineWidth;
+extern Polar* BoatPolar;
+extern PlugIn_Waypoint *m_pMark;
+extern wxString g_sMarkGUID;
+extern int g_iDashDistanceUnit;
+extern int g_iDashSpeedUnit;
 
-#include "bearingcompass.h"
-#include "dial.h"
-#include "Polar.h"
-
-#include "TacticsFunctions.h"
-
-#include "tactics_pi_ext.h"
-#include "dashboard_pi_ext.h"
-
+extern double g_dalphaDeltCoG;
+extern double  getDegRange(double max, double min);
 /***************************************************************************************
 ****************************************************************************************/
 TacticsInstrument_BearingCompass::TacticsInstrument_BearingCompass(wxWindow *parent, wxWindowID id, wxString title, unsigned long long cap_flag) :
@@ -62,22 +66,22 @@ DashboardInstrument_Dial(parent, id, title, cap_flag, 0, 360, 0, 360)
 
 	m_pconfig = GetOCPNConfigObject();
 
-	m_Bearing = std::nan("1");
-	m_ExtraValueDTW = std::nan("1");
-	m_CurrDir = std::nan("1");
-	m_CurrSpeed = std::nan("1");
-    m_currAngleStart = std::nan("1");
-	m_TWA = std::nan("1");
-	m_TWD = std::nan("1");
+	m_Bearing = NAN;
+	m_ExtraValueDTW = NAN;
+	m_CurrDir = NAN;
+	m_CurrSpeed = NAN;
+    m_currAngleStart = NAN;
+	m_TWA = NAN;
+	m_TWD = NAN;
 	m_AWA = -999;
-	m_TWS = std::nan("1");
+	m_TWS = NAN;
 	m_Hdt = -999.9;
 	m_Leeway = 0;
 	m_diffCogHdt = 0;
-    m_lat = std::nan("1");
-    m_lon = std::nan("1");
+    m_lat = NAN;
+    m_lon = NAN;
     m_StW = 0.0;
-	m_predictedSog = std::nan("1");
+	m_predictedSog = NAN;
     m_BearingUnit = wxEmptyString;
     m_ExtraValueDTWUnit = wxEmptyString;
     m_ToWpt = _T("---");
@@ -89,9 +93,8 @@ DashboardInstrument_Dial(parent, id, title, cap_flag, 0, 360, 0, 360)
     m_ExpSmoothDegRange = 0.0;
     alpha_diffCogHdt = 0.1;
     m_LaylineDegRange = 0.0;
-    for (int i = 0; i < COGRANGE; i++) {
+    for (int i = 0; i < COGRANGE; i++)
         m_COGRange[i] = 0;
-    }
 	m_Cog = -999.9;
 	m_ExpSmoothDiffCogHdt = 0.0;
 	m_oldExpSmoothDiffCogHdt = 0.0;
@@ -106,81 +109,49 @@ DashboardInstrument_Dial(parent, id, title, cap_flag, 0, 360, 0, 360)
 ****************************************************************************************/
 void TacticsInstrument_BearingCompass::SetData(unsigned long long st, double data, wxString unit, long long timestamp )
 {
-    /* We receive data from boat's instrument but also Tactica function's virtual
-       instrument data. They can get interrupted if some source data is missing.
-       However, lat/lon do no get normally interrupted (chart position).
-    */
-    bool receivedfuncdata = false;
+    setTimestamp( timestamp );
+    m_timeout = false;
 
- 	if (st == OCPN_DBP_STC_COG) {
+	if (st == OCPN_DBP_STC_COG) {
 		m_Cog = data;
-        if ( !std::isnan( data ) )
-            receivedfuncdata = true;
 	}
 	else if (st == OCPN_DBP_STC_HDT) {
-        m_Hdt = data;
-        if ( !std::isnan( data ) ) {
-            m_AngleStart = -data;
-            m_MainValue = data;
-            m_MainValueUnit = unit;
-            receivedfuncdata = true;
-        }
-        else {
-            m_AngleStart = 0;
-            m_MainValue = std::nan("1");
-            m_MainValueUnit = _T("");
-        }
+		m_AngleStart = -data; 
+		m_MainValue = data; 
+		m_MainValueUnit = unit;
+		m_Hdt = data;
 	}
 	else if (st == OCPN_DBP_STC_CURRDIR) {
 		m_CurrDir = data;
-        if ( !std::isnan( data ) )
-            receivedfuncdata = true;
 		m_CurrDirUnit = unit;
 	}
 	else if (st == OCPN_DBP_STC_CURRSPD) {
 		m_CurrSpeed = data;
-        if ( !std::isnan( data ) )
-            receivedfuncdata = true;
 		m_CurrSpeedUnit = unit;
 	}
 
 	else if (st == OCPN_DBP_STC_DTW) {
-		if ( !GetSingleWaypoint( g_sMarkGUID, m_pMark ) ) {
-            m_ExtraValueDTW = data;
-            if ( !std::isnan( data ) ) {
-                m_ExtraValueDTWUnit = unit;
-                receivedfuncdata = true;
-            }
-            else
-                m_ExtraValueDTWUnit = _T("");
+		if (!GetSingleWaypoint(g_sMarkGUID, m_pMark)){
+			m_ExtraValueDTW = data;
+			m_ExtraValueDTWUnit = unit;
 		}
 	}
 	else if (st == OCPN_DBP_STC_TWA) {
-		m_TWA = data;
-        if ( !std::isnan( data ) )
-            receivedfuncdata = true;
 		m_curTack = unit;
+		m_TWA = data;
 	}
     else if (st == OCPN_DBP_STC_TWD) {
-        m_TWD = data;
-        if ( !std::isnan( data ) )
-            receivedfuncdata = true;
+      m_TWD = data;
     }
     else if (st == OCPN_DBP_STC_AWA) {
 		m_AWA = data;
-        if ( !std::isnan( data ) )
-            receivedfuncdata = true;
 	}
 	else if (st == OCPN_DBP_STC_TWS) {
 		m_TWS = data;
-        if ( !std::isnan( data ) )
-            receivedfuncdata = true;
 	}
 
 	else if (st == OCPN_DBP_STC_LEEWAY) {
 		m_Leeway = data;
-        if ( !std::isnan( data ) )
-            receivedfuncdata = true;
         m_LeewayUnit = unit;
 	}
 	else if (st == OCPN_DBP_STC_LAT) {
@@ -191,18 +162,25 @@ void TacticsInstrument_BearingCompass::SetData(unsigned long long st, double dat
 	}
 	else if (st == OCPN_DBP_STC_STW) {
 		m_StW = data;
-        if ( !std::isnan( data ) )
-            receivedfuncdata = true;
 	}
 
 	if (m_Cog != -999 && m_Hdt != -999){
 		m_diffCogHdt = m_Cog - m_Hdt;
     }
 	if (st == OCPN_DBP_STC_BRG) {
-        m_Bearing = data;
-        if ( !std::isnan( data ) )
-            receivedfuncdata = true;
-        m_ToWpt = unit;
+		//if (!GetSingleWaypoint(g_sMarkGUID, m_pMark)){
+			m_Bearing = data;
+			m_ToWpt = unit;
+		/*}
+		else{
+			if (m_pMark) {
+				double dist;
+				DistanceBearingMercator_Plugin(m_pMark->m_lat, m_pMark->m_lon, m_lat, m_lon, &m_Bearing, &dist);
+				m_ToWpt = g_sMarkGUID;
+				m_ExtraValueDTW = toUsrDistance_Plugin(dist, g_iDashDistanceUnit);
+				m_ExtraValueDTWUnit = getUsrDistanceUnit_Plugin(g_iDashDistanceUnit);
+			}
+		}*/
 		m_BearingUnit = _T("\u00B0");
 	}
     if (!GetSingleWaypoint(g_sMarkGUID, m_pMark))
@@ -217,46 +195,35 @@ void TacticsInstrument_BearingCompass::SetData(unsigned long long st, double dat
     }
     if (!m_pMark && std::isnan(m_Bearing)){
       m_ToWpt = _T("---");
-      m_ExtraValueDTW = std::nan("1");
-      m_predictedSog = std::nan("1");
+      m_ExtraValueDTW = NAN;
+      m_predictedSog = NAN;
       m_ExtraValueDTWUnit = getUsrDistanceUnit_Plugin(g_iDashDistanceUnit);
       m_BearingUnit = _T("\u00B0");
     }
-
-    if ( receivedfuncdata ) {
-        m_timeout = false;
-        setTimestamp( timestamp );
-    }
-
 	CalculateLaylineDegreeRange();
 }
 
 void TacticsInstrument_BearingCompass::derivedTimeoutEvent()
 {
     m_timeout = true;
-    m_MainValue = std::nan("1");
-    m_MainValueUnit = _T("");
-    m_Bearing = std::nan("1");
-    m_CurrDir = std::nan("1");
-    m_CurrSpeed = std::nan("1");
-    m_currAngleStart = std::nan("1");
+    m_Bearing = NAN;
+    m_CurrDir = NAN;
+    m_CurrSpeed = NAN;
+    m_currAngleStart = NAN;
     m_CurrDirUnit = wxEmptyString;
     m_ToWpt = _T("---");
-    m_ExtraValueDTW = std::nan("1");
-    m_predictedSog = std::nan("1");
+    m_ExtraValueDTW = NAN;
+    m_predictedSog = NAN;
     m_ExtraValueDTWUnit = getUsrDistanceUnit_Plugin(g_iDashDistanceUnit);
     m_BearingUnit = _T("\u00B0");
-    m_ExtraValueDTW = std::nan("1");
-    m_TWA = std::nan("1");
-    m_AWA = -999;
-    m_StW = std::nan("1");
+    m_ExtraValueDTW = NAN;
 }
 /***************************************************************************************
 ****************************************************************************************/
 void TacticsInstrument_BearingCompass::Draw(wxGCDC* bdc)
 {
 	wxColour c1;
-	GetGlobalColor( g_sDialColorBackground, &c1 );
+	GetGlobalColor(_T("DASHB"), &c1);
 	wxBrush b1(c1);
 	bdc->SetBackground(b1);
 	bdc->Clear();
@@ -278,27 +245,27 @@ void TacticsInstrument_BearingCompass::Draw(wxGCDC* bdc)
 
     // current speed updates are coming too quickly after timeout so let's try like this:
     if ( std::isnan(m_Bearing) && std::isnan(m_MainValue) )
-        m_CurrSpeed = std::nan("1");
+        m_CurrSpeed = NAN;
     
     if (!std::isnan(m_Bearing)){
         DrawData(bdc, m_Bearing, m_BearingUnit, _T("BRG:%.f"), DIAL_POSITION_TOPLEFT);
         DrawData(bdc, 0, m_ToWpt, _T(""), DIAL_POSITION_TOPRIGHT);
     }
     else {
-        DrawData(bdc, 0, _T(""), _T(""), DIAL_POSITION_TOPLEFT);
+        DrawData(bdc, 0, _T(""), _T(":%.f"), DIAL_POSITION_TOPLEFT);
         DrawData(bdc, 0, _T(""), _T(""), DIAL_POSITION_TOPRIGHT);
     }        
     if ( !std::isnan(m_CurrSpeed) && !m_timeout ) {
         DrawData(bdc, m_CurrSpeed, m_CurrSpeedUnit, _T("Curr:%.2f"), DIAL_POSITION_INSIDE);
     }
     else {
-        DrawData(bdc, 0, _T(""), _T("---"), DIAL_POSITION_INSIDE);
+        DrawData(bdc, 0, _T(""), _T(":%.2f"), DIAL_POSITION_INSIDE);
     }
     if (!std::isnan(m_ExtraValueDTW)) {
         DrawData(bdc, m_ExtraValueDTW, m_ExtraValueDTWUnit, _T("DTW:%.1f"), DIAL_POSITION_BOTTOMLEFT);
     }
     else {
-        DrawData(bdc, 0, _T(""), _T(""), DIAL_POSITION_BOTTOMLEFT);
+        DrawData(bdc, 0, _T(""), _T(":%.1f"), DIAL_POSITION_BOTTOMLEFT);
     }
     if (!std::isnan(m_CurrDir) && m_CurrDir >= 0 && m_CurrDir < 360) {
 		DrawCurrent(bdc);
@@ -310,14 +277,14 @@ void TacticsInstrument_BearingCompass::Draw(wxGCDC* bdc)
         DrawData(bdc, m_MainValue, m_MainValueUnit, _T("%.0f"), DIAL_POSITION_TOPINSIDE);
     }
     else {
-        DrawData(bdc, 0, _T(""), _T(""), DIAL_POSITION_TOPINSIDE);
+        DrawData(bdc, 0, _T(""), _T("%.0f"), DIAL_POSITION_TOPINSIDE);
     }
 
     if (!std::isnan(m_predictedSog)) {
         DrawData(bdc, m_predictedSog, getUsrSpeedUnit_Plugin(g_iDashSpeedUnit), _T("prd.SOG: ~%.1f"), DIAL_POSITION_BOTTOMRIGHT);
     }
     else {
-        DrawData(bdc, 0, _T(""), _T(""), DIAL_POSITION_BOTTOMRIGHT);
+        DrawData(bdc, 0, getUsrSpeedUnit_Plugin(g_iDashSpeedUnit), _T(": ~%.1f"), DIAL_POSITION_BOTTOMRIGHT);
     }
 
 }
@@ -337,13 +304,13 @@ void TacticsInstrument_BearingCompass::DrawWindAngles(wxGCDC* dc)
 	// True Wind Angle first (it's in the background then)
 	if (!std::isnan(m_TWA)) {
 		wxColour cl;
-		GetGlobalColor( g_sDialColorIs2, &cl );
+		GetGlobalColor(_T("DASH2"), &cl);
 		wxPen pen1;
 		pen1.SetStyle(wxPENSTYLE_SOLID);
 		pen1.SetColour(cl);
 		pen1.SetWidth(2);
 		dc->SetPen(pen1);
-		GetGlobalColor( g_sDialColorIs1, &cl );
+		GetGlobalColor(_T("DASH1"), &cl);
 		wxBrush brush1;
 		brush1.SetStyle(wxBRUSHSTYLE_SOLID);
 		brush1.SetColour(cl);
@@ -420,13 +387,13 @@ void TacticsInstrument_BearingCompass::DrawWindAngles(wxGCDC* dc)
 	// now almost the same for AWA
 	if (m_AWA != -999) {
 		wxColour cl;
-		GetGlobalColor( g_sDialColorIs2, &cl );
+		GetGlobalColor(_T("DASH2"), &cl);
 		wxPen pen1;
 		pen1.SetStyle(wxPENSTYLE_SOLID);
 		pen1.SetColour(cl);
 		pen1.SetWidth(2);
 		dc->SetPen(pen1);
-		GetGlobalColor( g_sDialColorIs1, &cl );
+		GetGlobalColor(_T("DASH1"), &cl);
 		wxBrush brush1;
 		brush1.SetStyle(wxBRUSHSTYLE_SOLID);
 		brush1.SetColour(cl);
@@ -434,7 +401,7 @@ void TacticsInstrument_BearingCompass::DrawWindAngles(wxGCDC* dc)
 
 		dc->SetPen(*wxTRANSPARENT_PEN);
 
-		GetGlobalColor( g_sDialNeedleColor, &cl );
+		GetGlobalColor(_T("DASHN"), &cl);
 		wxBrush brush;
 		brush.SetStyle(wxBRUSHSTYLE_SOLID);
 		brush.SetColour(cl);
@@ -698,7 +665,7 @@ void TacticsInstrument_BearingCompass::DrawData(wxGCDC* dc, double value,
 
 	dc->SetFont(*g_pFontLabel);
 	wxColour cl;
-	GetGlobalColor( g_sDialColorForeground, &cl );
+	GetGlobalColor(_T("DASHF"), &cl);
 	dc->SetTextForeground(cl);
 
 	wxSize size = GetClientSize();
@@ -735,7 +702,7 @@ void TacticsInstrument_BearingCompass::DrawData(wxGCDC* dc, double value,
 	switch (position)
 	{
 	case DIAL_POSITION_NONE:
-		GetGlobalColor( g_sDialColorForeground, &c3 );
+		GetGlobalColor(_T("DASHF"), &c3);
 		// This case was already handled before, it's here just
 		// to avoid compiler warning.
 		return;
@@ -744,11 +711,11 @@ void TacticsInstrument_BearingCompass::DrawData(wxGCDC* dc, double value,
 		GetGlobalColor(_T("BLUE2"), &c3);
 		TextPoint.x = m_cx - (width / 2) - 1;
 		TextPoint.y = (size.y * .75) - height;
-		GetGlobalColor( g_sDialColorLabel, &cl );
+		GetGlobalColor(_T("DASHL"), &cl);
 		int penwidth = size.x / 100;
 		wxPen* pen = wxThePenList->FindOrCreatePen(cl, penwidth, wxPENSTYLE_SOLID);
 		dc->SetPen(*pen);
-		GetGlobalColor( g_sDialColorBackground, &cl);
+		GetGlobalColor(_T("DASHB"), &cl);
 		dc->SetBrush(cl);
 		// There might be a background drawn below
 		// so we must clear it first.
@@ -757,14 +724,14 @@ void TacticsInstrument_BearingCompass::DrawData(wxGCDC* dc, double value,
 	}
 	case DIAL_POSITION_TOPINSIDE:
 	{
-		GetGlobalColor( g_sDialColorForeground, &c3 );
+		GetGlobalColor(_T("DASHF"), &c3);
 		TextPoint.x = m_cx - (width / 2) - 1;
 		TextPoint.y = m_cy- 0.95*m_radius - height;
 		GetGlobalColor(_T("UBLCK"), &cl);
 		int penwidth = size.x / 100;
 		wxPen* pen = wxThePenList->FindOrCreatePen(cl, penwidth, wxPENSTYLE_SOLID);
 		dc->SetPen(*pen);
-		GetGlobalColor( g_sDialColorBackground, &cl );
+		GetGlobalColor(_T("DASHB"), &cl);
 		dc->SetBrush(cl);
 		// There might be a background drawn below
 		// so we must clear it first.
@@ -772,29 +739,29 @@ void TacticsInstrument_BearingCompass::DrawData(wxGCDC* dc, double value,
 		break;
 	}
 	case DIAL_POSITION_TOPLEFT:
-		GetGlobalColor( g_sDialColorForeground, &c3 );
+		GetGlobalColor(_T("DASHF"), &c3);
 		TextPoint.x = 0;
 		TextPoint.y = m_TitleHeight;
 		break;
 	case DIAL_POSITION_TOPRIGHT:
-		GetGlobalColor( g_sDialColorForeground, &c3 );
+		GetGlobalColor(_T("DASHF"), &c3);
 		TextPoint.x = size.x - width - 1;
 		TextPoint.y = m_TitleHeight;
 		break;
 	case DIAL_POSITION_BOTTOMLEFT:
-		GetGlobalColor( g_sDialColorForeground, &c3 );
+		GetGlobalColor(_T("DASHF"), &c3);
 		TextPoint.x = 0;
 		TextPoint.y = size.y - height;
 		break;
 	case DIAL_POSITION_BOTTOMRIGHT:
-		GetGlobalColor(g_sDialColorForeground, &c3 );
+		GetGlobalColor(_T("DASHF"), &c3);
 		TextPoint.x = size.x - width - 1;
 		TextPoint.y = size.y - height;
 		break;
 	}
 
 	wxColour c2;
-	GetGlobalColor( g_sDialColorBackground, &c2 );
+	GetGlobalColor(_T("DASHB"), &c2);
 
 	wxStringTokenizer tkz(text, _T("\n"));
 	wxString token;
@@ -836,13 +803,13 @@ void TacticsInstrument_BearingCompass::DrawLaylines(wxGCDC* dc)
 
 
 		wxColour cl;
-		GetGlobalColor( g_sDialColorIs2, &cl );
+		GetGlobalColor(_T("DASH2"), &cl);
 		wxPen pen1;
 		pen1.SetStyle(wxPENSTYLE_SOLID);
 		pen1.SetColour(cl);
 		pen1.SetWidth(2);
 		dc->SetPen(pen1);
-		GetGlobalColor( g_sDialColorIs1, &cl );
+		GetGlobalColor(_T("DASH1"), &cl);
 		wxBrush brush1;
 		brush1.SetStyle(wxBRUSHSTYLE_SOLID);
 		brush1.SetColour(cl);
@@ -850,7 +817,7 @@ void TacticsInstrument_BearingCompass::DrawLaylines(wxGCDC* dc)
 
 		dc->SetPen(*wxTRANSPARENT_PEN);
 
-		GetGlobalColor( g_sDialNeedleColor, &cl);
+		GetGlobalColor(_T("DASHN"), &cl);
 		wxBrush vbrush, tackbrush;
 		vbrush.SetStyle(wxBRUSHSTYLE_SOLID);
 		tackbrush.SetStyle(wxBRUSHSTYLE_SOLID);

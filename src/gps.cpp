@@ -25,6 +25,9 @@
  ***************************************************************************
  */
 
+#include "gps.h"
+#include "wx28compat.h"
+
 // For compilers that support precompilation, includes "wx/wx.h".
 #include <wx/wxprec.h>
 
@@ -38,12 +41,8 @@
     #include <wx/wx.h>
 #endif
 
-#include "gps.h"
-
-#include "TacticsFunctions.h" // deg2rad()
-#include "dial.h" // ANGLE_OFFSET
-
-#include "dashboard_pi_ext.h"
+// Required deg2rad
+#include "dial.h"
 
 DashboardInstrument_GPS::DashboardInstrument_GPS( wxWindow *parent, wxWindowID id, wxString title) :
       DashboardInstrument(parent, id, title, OCPN_DBP_STC_GPS)
@@ -106,19 +105,19 @@ void DashboardInstrument_GPS::DrawFrame(wxGCDC* dc)
       wxSize size = GetClientSize();
       wxColour cb;
 
-      GetGlobalColor( g_sDialColorBackground, &cb );
+      GetGlobalColor(_T("DASHB"), &cb);
       dc->SetTextBackground(cb);
       dc->SetBackgroundMode(wxSOLID);
 
       wxColour cl;
-      GetGlobalColor( g_sDialColorLabel, &cl);
+      GetGlobalColor(_T("DASHL"), &cl);
       dc->SetTextForeground(cl);
       dc->SetBrush(*wxTRANSPARENT_BRUSH);
 
       wxPen pen;
       pen.SetStyle(wxPENSTYLE_SOLID);
       wxColour cf;
-      GetGlobalColor( g_sDialColorForeground, &cf);
+      GetGlobalColor(_T("DASHF"), &cf);
       pen.SetColour(cf);
       pen.SetWidth(1);
       dc->SetPen(pen);
@@ -190,12 +189,12 @@ void DashboardInstrument_GPS::DrawBackground(wxGCDC* dc)
       wxBitmap tbm( dc->GetSize().x, height, -1 );
       wxMemoryDC tdc( tbm );
       wxColour c2;
-      GetGlobalColor( g_sDialColorBackground, &c2 );
+      GetGlobalColor( _T("DASHB"), &c2 );
       tdc.SetBackground( c2 );
       tdc.Clear();
 
       tdc.SetFont(*g_pFontSmall );
-      GetGlobalColor( g_sDialColorForeground, &cl );
+      GetGlobalColor( _T("DASHF"), &cl );
       tdc.SetTextForeground( cl );
 
       for (int idx = 0; idx < 12; idx++)
@@ -212,19 +211,19 @@ void DashboardInstrument_GPS::DrawBackground(wxGCDC* dc)
 void DashboardInstrument_GPS::DrawForeground( wxGCDC* dc )
 {
     wxColour cl;
-    GetGlobalColor( g_sDialColorLabel, &cl );
+    GetGlobalColor( _T("DASHL"), &cl );
     wxBrush brush( cl );
     dc->SetBrush( brush );
     dc->SetPen( *wxTRANSPARENT_PEN);
     dc->SetTextBackground( cl );
 
     wxColor cf;
-    GetGlobalColor( g_sDialColorForeground, &cf );
+    GetGlobalColor( _T("DASHF"), &cf );
     dc->SetTextForeground( cf );
     dc->SetBackgroundMode( wxSOLID );
 
     wxColour cb;
-    GetGlobalColor( g_sDialColorBackground, &cb );
+    GetGlobalColor( _T("DASHB"), &cb );
 
     for( int idx = 0; idx < 12; idx++ ) {
         if( m_SatInfo[idx].SignalToNoiseRatio ) {

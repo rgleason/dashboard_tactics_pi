@@ -2,8 +2,11 @@
     /* /////////////////////////////////////////////////////////////////////////
       Purpose: Database schema and configuration options for InfluxDB.
     ---------------------------------------------------------------------------
-      Edit the copy of the *_template-file, located in the program's data
-      directory (copied at first launch, name can be changed in ini-/conf-file)
+      Edit the copy of the *_template-file, streamout.json, located in the
+      program's data directory for plug-ins, in dashboard_tactics_pi folder.
+      This template get copied at first launch. The name of the file to use
+      can be changed in ini-/conf-file, see Streamout/ConfigFile, allowing
+      multiple configurations (but only one used at a time).
     ///////////////////////////////////////////////////////////////////////// */
 
     /*
@@ -11,23 +14,18 @@
       Either file output (default) or HTTP Influx DB API (live dashboards)
     */
     "influxdb" : {
-        "target"    : "host.docker.internal:9999", /* set to InfluxDB HTTP API
-                                                      in Docker Desktop v3.x,
-                                                      note: has dependency in
-                                                      nginx.conf: proxy_pass,
-                                                      in case localhost is
-                                                      used. */
+        "target"    : "localhost:9999", // set to InfluxDB HTTP (no https) API
         "api"       : "v2",             // HTTP: currently only v2 is supported
-        "org"       : "myboat",         // HTTP: Influx DB organization name
-        "bucket"    : "nmea",           // HTTP: Influx DB bucket to write to
+        "org"       : "myorg",          // HTTP: Influx DB organization name
+        "bucket"    : "mybucket",       // HTTP: Influx DB bucket to write to
         "precision" : "ms",             // HTTP: timestamps "local" -> "ms"
-        "token"     : "piQjV9_89oU70xv8SauIP4CZlFqnUYDrgX5BHdWIS7ahlzAncrFWpJhqAv2ELdrvYMSmFWci9p-pnvSY8gZ4AA=="
-    }, // "token" to replace: InfluxDB UI generated, allows writing in "bucket"
+        "token"     : "ToLdk3DNs3PqbKNS2hdZMureuGpk4IR1xSvo__VOYPNmPEnaM9bFc8SRmuZ5BkyKYcNEewiE0eu4lE0OUWRt8w=="
+    }, // "token" only HTTP: InfluxAPI UI generates, allows writing in "bucket"
 
     // Data streamer configuration
     "streamer" : {
         "connectionretry" : 5,           // [s] (min.=1s to reduce CPU load)
-        "linesperwrite"   : 60,          /* number of lines per Write()
+        "linesperwrite"   : 50,          /* number of lines per Write()
                                             - optimize throughput by reducing
                                               HTTP handshakes or file writes */
         "timestamps"      : "local",     // "local" (file/HTTP) or "db" (HTTP)
@@ -35,8 +33,8 @@
     },
 
     /*
-      Sentence mapping as a DB schema planned for InfluxDB time series database
-      The mapping of dashboard_tactics_pi sentences is according to
+      Sentence mapping as a DB schema.
+      The mapping of dashoard_tactics_pi sentences is according to
         ../instruments.h : normally, do not change "sentence" and "mask" values.
       The template DB schema is according to the Signal K schema, see
           https://github.com/SignalK/specification/blob/master/schemas/
@@ -55,13 +53,12 @@
             "store"       : true,
             "interval"    : 60,
             "measurement" : "navigation",
-            "prop1"       : "latitude",
+            "prop1"       : "position",
             "prop2"       : "",
             "prop3"       : "",
-            "field1"      : "position",
+            "field1"      : "latitude",
             "field2"      : "",
-            "field3"      : "",
-            "skpathe"     : "navigation.position.latitude"
+            "field3"      : ""
         },
         {
             "sentence"    : "OCPN_DBP_STC_LON",
@@ -69,13 +66,12 @@
             "store"       : true,
             "interval"    : 60,
             "measurement" : "navigation",
-            "prop1"       : "longitude",
+            "prop1"       : "position",
             "prop2"       : "",
             "prop3"       : "",
-            "field1"      : "position",
+            "field1"      : "longitude",
             "field2"      : "",
-            "field3"      : "",
-            "skpathe"     : "navigation.position.longitude"
+            "field3"      : ""
         },
         {
             "sentence"    : "OCPN_DBP_STC_SOG",
@@ -88,8 +84,7 @@
             "prop3"       : "",
             "field1"      : "speedOverGround",
             "field2"      : "",
-            "field3"      : "",
-            "skpathe"     : "navigation.speedOverGround"
+            "field3"      : ""
         },
         {
             "sentence"    : "OCPN_DBP_STC_COG",
@@ -102,8 +97,7 @@
             "prop3"       : "",
             "field1"      : "courseOverGroundTrue",
             "field2"      : "",
-            "field3"      : "",
-            "skpathe"     : "navigation.courseOverGroundTrue"
+            "field3"      : ""
         },
         {
             "sentence"    : "OCPN_DBP_STC_STW",
@@ -116,8 +110,7 @@
             "prop3"       : "",
             "field1"      : "speedThroughWater",
             "field2"      : "",
-            "field3"      : "",
-            "skpathe"     : "navigation.speedThroughWater"
+            "field3"      : ""
         },
         {
             "sentence"    : "OCPN_DBP_STC_HDM",
@@ -130,8 +123,7 @@
             "prop3"       : "",
             "field1"      : "headingMagnetic",
             "field2"      : "",
-            "field3"      : "",
-            "skpathe"     : "navigation.headingMagnetic"
+            "field3"      : ""
         },
         {
             "sentence"    : "OCPN_DBP_STC_HDT",
@@ -144,8 +136,7 @@
             "prop3"       : "",
             "field1"      : "headingTrue",
             "field2"      : "",
-            "field3"      : "",
-            "skpathe"     : "navigation.headingTrue"
+            "field3"      : ""
         },
         {
             "sentence"    : "OCPN_DBP_STC_HMV",
@@ -158,8 +149,7 @@
             "prop3"       : "",
             "field1"      : "magneticVariation",
             "field2"      : "",
-            "field3"      : "",
-            "skpathe"     : "navigation.magneticVariation"
+            "field3"      : ""
         },
         {
             "sentence"    : "OCPN_DBP_STC_BRG",
@@ -167,13 +157,12 @@
             "store"       : true,
             "interval"    : 1,
             "measurement" : "navigation",
-            "prop1"       : "nextPoint",
-            "prop2"       : "bearingTrue",
+            "prop1"       : "courseRhumbline",
+            "prop2"       : "nextPoint",
             "prop3"       : "",
-            "field1"      : "courseRhumbline",
+            "field1"      : "bearingTrue",
             "field2"      : "",
-            "field3"      : "",
-            "skpathe"     : "navigation.courseRhumbline.nextPoint.bearingTrue"
+            "field3"      : ""
         },
         {
             "sentence"    : "OCPN_DBP_STC_AWA",
@@ -181,13 +170,12 @@
             "store"       : true,
             "interval"    : 1,
             "measurement" : "environment",
-            "prop1"       : "angleApparent",
+            "prop1"       : "wind",
             "prop2"       : "",
             "prop3"       : "",
-            "field1"      : "wind",
+            "field1"      : "angleApparent",
             "field2"      : "",
-            "field3"      : "",
-            "skpathe"     : "environment.wind.angleApparent"
+            "field3"      : ""
         },
         {
             "sentence"    : "OCPN_DBP_STC_AWS",
@@ -195,13 +183,12 @@
             "store"       : true,
             "interval"    : 1,
             "measurement" : "environment",
-            "prop1"       : "speedApparent",
+            "prop1"       : "wind",
             "prop2"       : "",
             "prop3"       : "",
-            "field1"      : "wind",
+            "field1"      : "speedApparent",
             "field2"      : "",
-            "field3"      : "",
-            "skpathe"     : "environment.wind.speedApparent"
+            "field3"      : ""
         },
         {
             "sentence"    : "OCPN_DBP_STC_TWA",
@@ -209,13 +196,12 @@
             "store"       : true,
             "interval"    : 1,
             "measurement" : "environment",
-            "prop1"       : "angleTrue",
+            "prop1"       : "wind",
             "prop2"       : "",
             "prop3"       : "",
-            "field1"      : "wind",
+            "field1"      : "angleTrue",
             "field2"      : "",
-            "field3"      : "",
-            "skpathe"     : "environment.wind.angleTrue"
+            "field3"      : ""
         },
         {
             "sentence"    : "OCPN_DBP_STC_TWS",
@@ -223,15 +209,13 @@
             "store"       : true,
             "interval"    : 1,
             "measurement" : "environment",
-            "prop1"       : "speedTrueGround",    // SOG based
-//            "prop1"       : "speedTrueWater",     // STW based
-            "prop2"       : "tws",
+            "prop1"       : "wind",
+            "prop2"       : "",
             "prop3"       : "",
-            "field1"      : "wind",
+            "field1"      : "speedTrueGround",   // SOG based
+//            "field1"      : "speedTrueWater", // STW based
             "field2"      : "",
-            "field3"      : "",
-            "skpathe"     : "environment.wind.speedTrueGround"
-//            "skpathe"     : "environment.wind.speedTrueWater"
+            "field3"      : ""
         },
         {
             "sentence"    : "OCPN_DBP_STC_DPT",
@@ -239,17 +223,14 @@
             "store"       : true,
             "interval"    : 5,
             "measurement" : "environment",
-            "prop1"       : "belowTransducer",    // select one
-//            "prop1"       : "belowKeel",
-//            "prop1"       : "belowSurface",
+            "prop1"       : "depth",
             "prop2"       : "",
             "prop3"       : "",
-            "field1"      : "depth",
+            "field1"      : "belowTransducer",   // select one
+//            "field1"      : "belowKeel",
+//            "field1"      : "belowSurface",
             "field2"      : "",
-            "field3"      : "",
-            "skpathe"     : "environment.depth.belowTransducer"
-//            "skpathe"     : "environment.depth.belowKeel"
-//            "skpathe"     : "environment.depth.belowSurface"
+            "field3"      : ""
         },
         {
             "sentence"    : "OCPN_DBP_STC_TMP",
@@ -257,13 +238,12 @@
             "store"       : true,
             "interval"    : 60,
             "measurement" : "environment",
-            "prop1"       : "temperature",
+            "prop1"       : "water",
             "prop2"       : "",
             "prop3"       : "",
-            "field1"      : "water",
+            "field1"      : "temperature",
             "field2"      : "",
-            "field3"      : "",
-            "skpathe"     : "environment.water.temperature"
+            "field3"      : ""
         },
         /*
           Select below VMG meaning in your case,
@@ -277,13 +257,12 @@
             "store"       : true,
             "interval"    : 0,
             "measurement" : "navigation",
-            "prop1"       : "nextPoint",
-            "prop2"       : "velocityMadeGood",
+            "prop1"       : "courseRhumbline",
+            "prop2"       : "nextPoint",
             "prop3"       : "",
-            "field1"      : "courseRhumbline",
+            "field1"      : "velocityMadeGood",
             "field2"      : "",
-            "field3"      : "",
-            "skpathe"     : "navigation.courseRhumbline.nextPoint.velocityMadeGood"
+            "field3"      : ""
         },
         ---- OUT ENDS */
         {
@@ -297,8 +276,7 @@
             "prop3"       : "",
             "field1"      : "velocityMadeGood",
             "field2"      : "",
-            "field3"      : "",
-            "skpathe"     : "performance.velocityMadeGood"
+            "field3"      : ""
         },
         {
             "sentence"    : "OCPN_DBP_STC_RSA",
@@ -311,8 +289,7 @@
             "prop3"       : "",
             "field1"      : "rudderAngle",
             "field2"      : "",
-            "field3"      : "",
-            "skpathe"     : "steering.rudderAngle"
+            "field3"      : ""
         },
         {
             "sentence"   : "OCPN_DBP_STC_SAT",
@@ -320,13 +297,12 @@
             "store"      : true,
             "interval"   : 120,
             "measurement" : "navigation",
-            "prop1"       : "satellites",
+            "prop1"       : "gnss",
             "prop2"       : "",
             "prop3"       : "",
-            "field1"      : "gnss",
+            "field1"      : "satellites",
             "field2"      : "",
-            "field3"      : "",
-            "skpathe"     : "navigation.gnss.satellites"
+            "field3"      : ""
         },
         /*
           OCPN_DBP_STC_GPS (18) not sent to to InfluxDB "instrument"
@@ -337,13 +313,12 @@
             "store"       : false,
             "interval"    : 0,
             "measurement" : "chart",
-            "prop1"       : "cursor",
-            "prop2"       : "latitude",
+            "prop1"       : "position",
+            "prop2"       : "cursor",
             "prop3"       : "",
-            "field1"      : "position",
+            "field1"      : "latitude",
             "field2"      : "",
-            "field3"      : "",
-            "skpathe"     : "chart.position.cursor.latitude"
+            "field3"      : ""
         },
         {
             "sentence"    : "OCPN_DBP_STC_PLO",
@@ -351,13 +326,12 @@
             "store"       : false,
             "interval"    : 0,
             "measurement" : "chart",
-            "prop1"       : "cursor",
-            "prop2"       : "longitude",
+            "prop1"       : "position",
+            "prop2"       : "cursor",
             "prop3"       : "",
-            "field1"      : "position",
+            "field1"      : "longitude",
             "field2"      : "",
-            "field3"      : "",
-            "skpathe"     : "chart.position.cursor.longitude"
+            "field3"      : ""
         },
         /*
           OCPN_DBP_STC_CLK (21) not sent to to InfluxDB "instrument"
@@ -371,13 +345,12 @@
             "store"       : true,
             "interval"    : 60,
             "measurement" : "environment",
-            "prop1"       : "temperature",
+            "prop1"       : "outside",
             "prop2"       : "",
             "prop3"       : "",
-            "field1"      : "outside",
+            "field1"      : "temperature",
             "field2"      : "",
-            "field3"      : "",
-            "skpathe"     : "environment.outside.temperature"
+            "field3"      : ""
         },
         {
             "sentence"    : "OCPN_DBP_STC_TWD",
@@ -385,40 +358,27 @@
             "store"       : true,
             "interval"    : 1,
             "measurement" : "environment",
-            "prop1"       : "directionTrue",
+            "prop1"       : "wind",
             "prop2"       : "",
             "prop3"       : "",
-            "field1"      : "wind",
+            "field1"      : "directionTrue",
             "field2"      : "",
-            "field3"      : "",
-            "skpathe"     : "environment.wind.directionTrue"
+            "field3"      : ""
         },
-        /*
-          (Undocumented) Dashboard relic of TWS2 sentence (of MWV)
-          to which none of the instruments is subscribed to.
-          But it is possible to store it in the DB. However,
-          make sure that you have a unique 'skpathe', i.e. not the
-          same as in OCPN_DBP_STC_TWS. Also, in this case, have
-          a unique "prop2" property to find it from the DB.
-        */
-        /* ---- OUT STARTS
         {
             "sentence"    : "OCPN_DBP_STC_TWS2", // MWV and MWD
             "mask"        : 25,
             "store"       : true,
             "interval"    : 1,
             "measurement" : "environment",
-            "prop1"       : "speedTrueGround",    // SOG based
-//            "prop1"       : "speedTrueWater",     // STW based
-            "prop2"       : "tws2",
-            "prop3"       : "",
-            "field1"      : "wind",
+            "prop1"       : "wind",
+            "prop2"       : "mwv",
+            "prop3"       : "mwd",
+            "field1"      : "angleTrueGround",   // SOG based
+//            "field1"      : "angleTrueWater", // STW based
             "field2"      : "",
-            "field3"      : "",
-            "skpathe"     : "environment.wind.tws2.speedTrueGround"
-//            "skpathe"     : "environment.wind.tws2.speedTrueWater"
+            "field3"      : ""
         },
-        ---- OUT ENDS */
         {
             "sentence"    : "OCPN_DBP_STC_VLW1",
             "mask"        : 26,
@@ -430,8 +390,7 @@
             "prop3"       : "",
             "field1"      : "logTrip",
             "field2"      : "",
-            "field3"      : "",
-            "skpathe"     : "navigation.logTrip"
+            "field3"      : ""
         },
         {
             "sentence"    : "OCPN_DBP_STC_VLW2",
@@ -444,8 +403,7 @@
             "prop3"       : "",
             "field1"      : "log",
             "field2"      : "",
-            "field3"      : "",
-            "skpathe"     : "navigation.log"
+            "field3"      : ""
         },
         {
             "sentence"    : "OCPN_DBP_STC_MDA",
@@ -453,13 +411,12 @@
             "store"       : true,
             "interval"    : 60,
             "measurement" : "environment",
-            "prop1"       : "pressure",
+            "prop1"       : "outside",
             "prop2"       : "",
             "prop3"       : "",
-            "field1"      : "outside",
+            "field1"      : "pressure",
             "field2"      : "",
-            "field3"      : "",
-            "skpathe"     : "environment.outside.pressure"
+            "field3"      : ""
         },
         {
             "sentence"    : "OCPN_DBP_STC_MCOG",
@@ -472,8 +429,7 @@
             "prop3"       : "",
             "field1"      : "courseOverGroundMagnetic",
             "field2"      : "",
-            "field3"      : "",
-            "skpathe"     : "navigation.courseOverGroundMagnetic"
+            "field3"      : ""
         },
         {
             "sentence"    : "OCPN_DBP_STC_PITCH",
@@ -481,13 +437,12 @@
             "store"       : true,
             "interval"    : 1,
             "measurement" : "navigation",
-            "prop1"       : "pitch",
+            "prop1"       : "attitude",
             "prop2"       : "",
             "prop3"       : "",
-            "field1"      : "attitude",
+            "field1"      : "pitch",
             "field2"      : "",
-            "field3"      : "",
-            "skpathe"     : "navigation.attitude.pitch"
+            "field3"      : ""
         },
         {
             "sentence"    : "OCPN_DBP_STC_HEEL",
@@ -495,13 +450,12 @@
             "store"       : true,
             "interval"    : 1,
             "measurement" : "navigation",
-            "prop1"       : "roll",
+            "prop1"       : "attitude",
             "prop2"       : "",
             "prop3"       : "",
-            "field1"      : "attitude",
+            "field1"      : "roll",
             "field2"      : "",
-            "field3"      : "",
-            "skpathe"     : "navigation.attitude.roll"
+            "field3"      : ""
         },
         {
             "sentence"    : "OCPN_DBP_STC_LEEWAY",
@@ -514,8 +468,7 @@
             "prop3"       : "",
             "field1"      : "leeway",
             "field2"      : "",
-            "field3"      : "",
-            "skpathe"     : "performance.leeway"
+            "field3"      : ""
         },
         {
             "sentence"    : "OCPN_DBP_STC_CURRDIR",
@@ -523,13 +476,12 @@
             "store"       : true,
             "interval"    : 60,
             "measurement" : "environment",
-            "prop1"       : "setTrue",
+            "prop1"       : "current",
             "prop2"       : "",
             "prop3"       : "",
-            "field1"      : "current",
+            "field1"      : "setTrue",
             "field2"      : "",
-            "field3"      : "",
-            "skpathe"     : "environment.current.setTrue"
+            "field3"      : ""
         },
         {
             "sentence"    : "OCPN_DBP_STC_CURRSPD",
@@ -537,13 +489,12 @@
             "store"       : true,
             "interval"    : 60,
             "measurement" : "environment",
-            "prop1"       : "drift",
+            "prop1"       : "current",
             "prop2"       : "",
             "prop3"       : "",
-            "field1"      : "current",
+            "field1"      : "drift",
             "field2"      : "",
-            "field3"      : "",
-            "skpathe"     : "environment.current.drift"
+            "field3"      : ""
         },
         {
             "sentence"    : "OCPN_DBP_STC_DTW",
@@ -551,13 +502,12 @@
             "store"       : false,
             "interval"    : 1,
             "measurement" : "navigation",
-            "prop1"       : "nextPoint",
-            "prop2"       : "distance",
+            "prop1"       : "courseRhumbline",
+            "prop2"       : "nextPoint",
             "prop3"       : "",
-            "field1"      : "courseRhumbline",
+            "field1"      : "distance",
             "field2"      : "",
-            "field3"      : "",
-            "skpathe"     : "navigation.courseRhumbline.nextPoint.distance"
+            "field3"      : ""
         },
         {
             "sentence"    : "OCPN_DBP_STC_TWAMARK",
@@ -570,8 +520,7 @@
             "prop3"       : "",
             "field1"      : "targetAngle",
             "field2"      : "",
-            "field3"      : "",
-            "skpathe"     : "performance.targetAngle"
+            "field3"      : ""
         },
         {
             "sentence"    : "OCPN_DBP_STC_POLPERF",
@@ -579,13 +528,12 @@
             "store"       : false,
             "interval"    : 1,
             "measurement" : "performance",
-            "prop1"       : "polarSpeedRatio",
+            "prop1"       : "polar",
             "prop2"       : "",
             "prop3"       : "",
-            "field1"      : "polar",
+            "field1"      : "polarSpeedRatio",
             "field2"      : "",
-            "field3"      : "",
-            "skpathe"     : "performance.polar.polarSpeedRatio"
+            "field3"      : ""
         },
         {
             "sentence"    : "OCPN_DBP_STC_POLSPD",
@@ -593,13 +541,12 @@
             "store"       : false,
             "interval"    : 1,
             "measurement" : "performance",
-            "prop1"       : "polarSpeed",
+            "prop1"       : "polar",
             "prop2"       : "",
             "prop3"       : "",
-            "field1"      : "polar",
+            "field1"      : "polarSpeed",
             "field2"      : "",
-            "field3"      : "",
-            "skpathe"     : "performance.polar.polarSpeed"
+            "field3"      : ""
         },
         {
             "sentence"    : "OCPN_DBP_STC_POLVMG",
@@ -607,13 +554,12 @@
             "store"       : false,
             "interval"    : 1,
             "measurement" : "performance",
-            "prop1"       : "actual",
-            "prop2"       : "velocityMadeGood",
+            "prop1"       : "polar",
+            "prop2"       : "actual",
             "prop3"       : "",
-            "field1"      : "polar",
+            "field1"      : "velocityMadeGood",
             "field2"      : "",
-            "field3"      : "",
-            "skpathe"     : "performance.polar.actual.velocityMadeGood"
+            "field3"      : ""
         },
         {
             "sentence"    : "OCPN_DBP_STC_POLTVMG",
@@ -621,13 +567,12 @@
             "store"       : false,
             "interval"    : 1,
             "measurement" : "performance",
-            "prop1"       : "target",
-            "prop2"       : "velocityMadeGood",
+            "prop1"       : "polar",
+            "prop2"       : "target",
             "prop3"       : "",
-            "field1"      : "polar",
+            "field1"      : "velocityMadeGood",
             "field2"      : "",
-            "field3"      : "",
-            "skpathe"     : "performance.polar.target.velocityMadeGood"
+            "field3"      : ""
         },
         {
             "sentence"    : "OCPN_DBP_STC_POLTVMGANGLE",
@@ -635,13 +580,12 @@
             "store"       : false,
             "interval"    : 1,
             "measurement" : "performance",
-            "prop1"       : "target",
-            "prop2"       : "targetAngle",
+            "prop1"       : "polar",
+            "prop2"       : "target",
             "prop3"       : "",
-            "field1"      : "polar",
+            "field1"      : "targetAngle",
             "field2"      : "",
-            "field3"      : "",
-            "skpathe"     : "performance.polar.target.targetAngle"
+            "field3"      : ""
         },
         {
             "sentence"    : "OCPN_DBP_STC_POLCMG",
@@ -649,13 +593,12 @@
             "store"       : false,
             "interval"    : 1,
             "measurement" : "performance",
-            "prop1"       : "actual",
-            "prop2"       : "courseMadeGood",
+            "prop1"       : "polar",
+            "prop2"       : "actual",
             "prop3"       : "",
-            "field1"      : "polar",
+            "field1"      : "courseMadeGood",
             "field2"      : "",
-            "field3"      : "",
-            "skpathe"     : "performance.polar.actual.courseMadeGood"
+            "field3"      : ""
         },
         {
             "sentence"    : "OCPN_DBP_STC_POLTCMG",
@@ -663,13 +606,12 @@
             "store"       : false,
             "interval"    : 1,
             "measurement" : "performance",
-            "prop1"       : "target",
-            "prop2"       : "courseMadeGood",
+            "prop1"       : "polar",
+            "prop2"       : "target",
             "prop3"       : "",
-            "field1"      : "polar",
+            "field1"      : "courseMadeGood",
             "field2"      : "",
-            "field3"      : "",
-            "skpathe"     : "performance.polar.target.courseMadeGood"
+            "field3"      : ""
         },
         {
             "sentence"    : "OCPN_DBP_STC_POLTCMGANGLE",
@@ -677,27 +619,13 @@
             "store"       : false,
             "interval"    : 1,
             "measurement" : "performance",
-            "prop1"       : "target",
-            "prop2"       : "courseAngle",
+            "prop1"       : "polar",
+            "prop2"       : "target",
             "prop3"       : "",
-            "field1"      : "polar",
+            "field1"      : "courseAngle",
             "field2"      : "",
-            "field3"      : "",
-            "skpathe"     : "performance.polar.target.courseAngle"
+            "field3"      : ""
         },
-        {
-            "sentence"    : "OCPN_DBP_STC_SKSUBSCRIBE",
-            "mask"        : 63,
-            "store"       : true,
-            "interval"    : 1,
-            "measurement" : "measurement",
-            "prop1"       : "prop1",
-            "prop2"       : "",
-            "prop3"       : "",
-            "field1"      : "field1",
-            "field2"      : "",
-            "field3"      : "",
-            "skpathe"     : ""
-        }
     ]
+
 }
