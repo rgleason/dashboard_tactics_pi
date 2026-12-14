@@ -49,7 +49,11 @@ endif (COMMAND cmake_policy)
 SET(TACTICS_INSTRUMENTS ON)
 
 # define plugin name, owner and versions
-IF (TACTICS_INSTRUMENTS)
+IF (NOT TACTICS_INSTRUMENTS)
+  # The release pipeline (ci/plugin_identity.py) reads one plugin identity from
+  # the set() lines below; a build without the tactics code is not released.
+  message(FATAL_ERROR "TACTICS_INSTRUMENTS must be ON: dashboard_tactics_pi is released with the tactics instruments")
+ENDIF (NOT TACTICS_INSTRUMENTS)
 set(PACKAGE "dashboard_tactics_pi")
 set(VERBOSE_NAME "Dashboard_Tactics")
 set(COMMON_NAME "DashboardTactics")  # Search "getcommonname"in <plugin_pi>.cpp
@@ -61,20 +65,6 @@ set(VERSION_PATCH 67)
 set(VERSION_TWEAK 0)
 set(SHORT_DESCRIPTION "Dashboard and Tactics")
 set(LONG_DESCRIPTION "Dashboard PlugIn with Tactics for OpenCPN  Provides navigation instruments enhanced with performance functions and alternative input/output functions.") 
-ELSE (TACTICS_INSTRUMENTS)
-
-set(PACKAGE "dashboard_pi")
-set(VERBOSE_NAME "Dashboard")
-set(COMMON_NAME "Dashboard") # Search "getcommonname"in <plugin_pi>.cpp
-set(TITLE_NAME "Dashboard")
-set(PACKAGE_CONTACT "Rick Gleason")
-set(VERSION_MAJOR 1)
-set(VERSION_MINOR 5)
-set(VERSION_PATCH 13)
-set(VERSION_TWEAK 0)
-set(SHORT_DESCRIPTION "Dashboard")
-set(LONG_DESCRIPTION "Dashboard PlugIn with Tactics for OpenCPN  Provides navigation instruments enhanced with performance functions and alternative input/output functions.")
-ENDIF (TACTICS_INSTRUMENTS)
 
 set(CPACK_PACKAGE_CONTACT "Rick Gleason")
 set(VERSION_DATE  "14/12/2026")#DD/MM/YYYY format
