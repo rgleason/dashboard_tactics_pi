@@ -61,13 +61,13 @@ set(TITLE_NAME "DashboardTactics")
 set(PACKAGE_CONTACT "Rick Gleason")
 set(VERSION_MAJOR 1)
 set(VERSION_MINOR 7)
-set(VERSION_PATCH 67)
+set(VERSION_PATCH 68)
 set(VERSION_TWEAK 0)
 set(SHORT_DESCRIPTION "Dashboard and Tactics")
 set(LONG_DESCRIPTION "Dashboard PlugIn with Tactics for OpenCPN  Provides navigation instruments enhanced with performance functions and alternative input/output functions.") 
 
 set(CPACK_PACKAGE_CONTACT "Rick Gleason")
-set(VERSION_DATE  "14/12/2026")#DD/MM/YYYY format
+set(VERSION_DATE  "16/12/2026")#DD/MM/YYYY format
 set(OCPN_MIN_VERSION "ov58")
 
 set(OCPN_API_VERSION_MAJOR "1")

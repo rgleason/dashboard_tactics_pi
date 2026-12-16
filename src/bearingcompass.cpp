@@ -131,7 +131,7 @@ void TacticsInstrument_BearingCompass::SetData(unsigned long long st, double dat
 	}
 
 	else if (st == OCPN_DBP_STC_DTW) {
-		if (!GetSingleWaypoint(g_sMarkGUID, m_pMark)){
+		if (!m_pMark || !GetSingleWaypoint(g_sMarkGUID, m_pMark)){
 			m_ExtraValueDTW = data;
 			m_ExtraValueDTWUnit = unit;
 		}
@@ -183,7 +183,7 @@ void TacticsInstrument_BearingCompass::SetData(unsigned long long st, double dat
 		}*/
 		m_BearingUnit = _T("\u00B0");
 	}
-    if (!GetSingleWaypoint(g_sMarkGUID, m_pMark))
+    if (!m_pMark || !GetSingleWaypoint(g_sMarkGUID, m_pMark))
         m_pMark = NULL;
     if (m_pMark && !std::isnan(m_lat) && !std::isnan(m_lon)) {
       double dist;

@@ -206,7 +206,7 @@ void TacticsInstrument_PerformanceSingle::SetData(
     else if (st == OCPN_DBP_STC_TWD){
         mTWD = data;
     }
-    if (!GetSingleWaypoint(g_sMarkGUID, m_pMark))
+    if (!m_pMark || !GetSingleWaypoint(g_sMarkGUID, m_pMark))
         m_pMark = NULL;
     if (m_pMark && m_lat > 0 && m_lon > 0) {
         double dist;
