@@ -166,6 +166,8 @@ def check_urls(clone, paths, wait):
     """Run upstream's tools/check-metadata-urls, retrying while Cloudsmith syncs.
 
     Upstream code runs with a minimal environment so no token can leak to it.
+    It downloads every live tarball and can take minutes, so it runs once per file
+    and reports each one: CircleCI kills a step that prints nothing for too long.
     """
     tool = clone / "tools" / "check-metadata-urls"
     if not tool.is_file():
@@ -177,12 +179,18 @@ def check_urls(clone, paths, wait):
             env[name] = os.environ[name]
     deadline = time.monotonic() + wait
     while True:
-        result = subprocess.run([sys.executable, "-I", str(tool), *map(str, paths)], cwd=clone, env=env,
-                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
-        if result.returncode == 0:
-            return True, result.stdout.strip()
-        if time.monotonic() >= deadline:
-            return False, result.stdout.strip()
+        live, log = True, []
+        for number, path in enumerate(paths, 1):
+            print(f"Checking URLs {number}/{len(paths)}: {path.name}", flush=True)
+            started = time.monotonic()
+            result = subprocess.run([sys.executable, "-I", str(tool), str(path)], cwd=clone, env=env,
+                                    stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+            passed = result.returncode == 0
+            print(f"  {'ok' if passed else 'not live yet, or checksum differs'} in {time.monotonic() - started:.0f} s", flush=True)
+            live = live and passed
+            log.append(f"{path.name}: {result.stdout.strip()}")
+        if live or time.monotonic() >= deadline:
+            return live, "\n".join(log)
         print("Catalogue URLs not reachable yet (Cloudsmith sync); retrying in 30 s", flush=True)
         time.sleep(30)
 
@@ -209,6 +217,7 @@ def build_branch(release, workdir, base, upstream_url, url_wait, require_live_ur
     if base not in BASE_BRANCHES:
         raise ValueError(f"Base branch must be one of {BASE_BRANCHES}")
     clone = Path(workdir) / "plugins"
+    print(f"Cloning {upstream_url} ({base})", flush=True)
     subprocess.run(["git", "clone", "--quiet", "--single-branch", "--branch", base, upstream_url,
                     str(clone)], check=True)
     base_sha = git(clone, "rev-parse", "HEAD").decode().strip()
@@ -270,6 +279,7 @@ def build_branch(release, workdir, base, upstream_url, url_wait, require_live_ur
         info["warnings"].append("Upstream already contains exactly these files; nothing to publish")
         return clone, info
 
+    print(f"Checking {len(added)} metadata files against the catalogue schema", flush=True)
     info["checks"]["schema"] = schema_check(clone, added)
     whitespace = subprocess.run(["git", "-C", str(clone), "diff", "--cached", "--check"],
                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
