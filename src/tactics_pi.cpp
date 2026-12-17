@@ -2938,7 +2938,11 @@ void TacticsPreferencesDialog::TacticsPreferencesPanel()
 #ifdef __OCPN__ANDROID__
 	scrollRate = 1;
 #endif
+#ifdef __OCPN__ANDROID__
+	itemPanelNotebook03->SetScrollRate(scrollRate, scrollRate);
+#else
 	itemPanelNotebook03->SetScrollRate(0, scrollRate);
+#endif
 	//itemNotebook->Layout();
 
 	wxBoxSizer* itemBoxSizer06 = new wxBoxSizer(wxVERTICAL);

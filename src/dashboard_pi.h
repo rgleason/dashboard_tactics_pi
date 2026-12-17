@@ -66,6 +66,7 @@
 #endif // _TACTICSPI_H_
 
 #include "nmea0183.h"
+#include "title_row.h"
 #include "instrument.h"
 #include "speedometer.h"
 #include "compass.h"
@@ -236,6 +237,7 @@ public:
     bool SaveConfig(void);
     void PopulateContextMenu( wxMenu* menu );
     void ShowDashboard( size_t id, bool visible );
+    void CloseDashboard( DashboardWindow *window );
     int GetToolbarItemId(){ return m_toolbar_item_id; }
     int GetDashboardWindowShownCount();
     void SetPluginMessage(wxString &message_id, wxString &message_body);
@@ -455,8 +457,13 @@ public:
     /*TODO: OnKeyPress pass event to main window or disable focus*/
 
     DashboardWindowContainer* m_Container;
+#ifdef OWN_TITLE_ROW
+    TitleRow* m_titleRow;
+#endif
 
 private:
+    wxSize GetInstrumentArea() const;
+
     wxAuiManager         *m_pauimgr;
     dashboard_pi*         m_plugin;
 

@@ -61,7 +61,7 @@ set(TITLE_NAME "DashboardTactics")
 set(PACKAGE_CONTACT "Rick Gleason")
 set(VERSION_MAJOR 1)
 set(VERSION_MINOR 7)
-set(VERSION_PATCH 68)
+set(VERSION_PATCH 69)
 set(VERSION_TWEAK 0)
 set(SHORT_DESCRIPTION "Dashboard and Tactics")
 set(LONG_DESCRIPTION "Dashboard PlugIn with Tactics for OpenCPN  Provides navigation instruments enhanced with performance functions and alternative input/output functions.") 
@@ -168,6 +168,7 @@ add_definitions(-DUSE_S57)
 
 SET(SRC_DASHBOARD
     src/dashboard_pi.h
+    src/title_row.h
     src/dashboard_pi.cpp
     src/instrument.cpp
     src/instrument.h

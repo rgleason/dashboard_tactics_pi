@@ -3133,6 +3133,14 @@ void dashboard_pi::ApplyConfig(
 #endif // _TACTICSPI_H_
     }
 
+#ifdef OWN_TITLE_ROW
+    for( size_t i = 0; i < m_ArrayOfDashboardWindow.GetCount(); i++ ) {
+        DashboardWindowContainer *cont = m_ArrayOfDashboardWindow.Item( i );
+        if( cont->m_pDashboardWindow )
+            cont->m_pDashboardWindow->m_titleRow->SetCaption( cont->m_sCaption );
+    }
+#endif
+
 #ifdef _TACTICSPI_H_
     this->TacticsApplyConfig();
 #endif // _TACTICSPI_H_
@@ -3150,6 +3158,25 @@ void dashboard_pi::PopulateContextMenu( wxMenu* menu )
         wxMenuItem* item = menu->AppendCheckItem( i+1, cont->m_sCaption );
         item->Check( cont->m_bIsVisible );
     }
+}
+
+// Hide one window, as the X in a title bar does. The toolbar button shows it again.
+void dashboard_pi::CloseDashboard( DashboardWindow *window )
+{
+    for( size_t i = 0; i < m_ArrayOfDashboardWindow.GetCount(); i++ ) {
+        DashboardWindowContainer *cont = m_ArrayOfDashboardWindow.Item( i );
+        if( cont->m_pDashboardWindow == window ) {
+            cont->m_bIsVisible = false;
+            m_pauimgr->GetPane( window ).Show( false );
+        }
+    }
+    m_pauimgr->Update();
+    bool anyShown = GetDashboardWindowShownCount() != 0;
+    SetToolbarItemState( m_toolbar_item_id, anyShown );
+#ifdef _TACTICSPI_H_
+    m_bToggledStateVisible = anyShown;
+    this->SetToggledStateVisible( anyShown );
+#endif // _TACTICSPI_H_
 }
 
 void dashboard_pi::ShowDashboard( size_t id, bool visible )
@@ -3209,8 +3236,12 @@ DashboardPreferencesDialog::DashboardPreferencesDialog(
     this->TacticsPreferencesInit( m_itemNotebook, border_size );
 #endif // _TACTICSPI_H_
 
+#ifdef OWN_TITLE_ROW
+    wxPanel *itemPanelNotebook01 = NewScrolledPage( itemNotebook );
+#else
     wxPanel *itemPanelNotebook01 = new wxPanel( itemNotebook, wxID_ANY, wxDefaultPosition,
                                                 wxDefaultSize, wxTAB_TRAVERSAL );
+#endif
     wxFlexGridSizer *itemFlexGridSizer01 = new wxFlexGridSizer( 2 );
     itemFlexGridSizer01->AddGrowableCol( 1 );
     itemPanelNotebook01->SetSizer( itemFlexGridSizer01 );
@@ -3352,8 +3383,12 @@ DashboardPreferencesDialog::DashboardPreferencesDialog(
     m_pButtonDown->Connect( wxEVT_COMMAND_BUTTON_CLICKED,
                             wxCommandEventHandler(DashboardPreferencesDialog::OnInstrumentDown), NULL, this );
 
+#ifdef OWN_TITLE_ROW
+    wxPanel *itemPanelNotebook02 = NewScrolledPage( itemNotebook );
+#else
     wxPanel *itemPanelNotebook02 = new wxPanel( itemNotebook, wxID_ANY, wxDefaultPosition,
                                                 wxDefaultSize, wxTAB_TRAVERSAL );
+#endif
     wxBoxSizer* itemBoxSizer05 = new wxBoxSizer( wxVERTICAL );
     itemPanelNotebook02->SetSizer( itemBoxSizer05 );
     itemNotebook->AddPage( itemPanelNotebook02, _("Appearance") );
@@ -3525,6 +3560,9 @@ DashboardPreferencesDialog::DashboardPreferencesDialog(
     Fit();
     if ( pos == wxDefaultPosition )
         Center();
+#ifdef OWN_TITLE_ROW
+    AddDialogTitleRow(this, wxSize(110 * GetCharWidth(), 40 * GetCharHeight()));
+#endif
 }
 
 void DashboardPreferencesDialog::OnCloseDialog( wxCloseEvent& event )
@@ -3833,6 +3871,11 @@ AddInstrumentDlg::AddInstrumentDlg( wxWindow *pparent, wxWindowID id ) :
     m_pListCtrlInstruments->SetColumnWidth( 0, wxLIST_AUTOSIZE );
     m_pListCtrlInstruments->SetItemState( 0, wxLIST_STATE_SELECTED, wxLIST_STATE_SELECTED );
     Fit();
+#ifdef OWN_TITLE_ROW
+    m_pListCtrlInstruments->SetMinSize(wxSize(35 * GetCharWidth(),
+        wxMin(18 * GetCharHeight(), ::wxGetDisplaySize().y / 2)));
+    AddDialogTitleRow(this);
+#endif
 }
 
 unsigned int AddInstrumentDlg::GetInstrumentAdded()
@@ -3871,7 +3914,14 @@ DashboardWindow::DashboardWindow(
 
     //wx2.9      itemBoxSizer = new wxWrapSizer( orient );
     itemBoxSizer = new wxBoxSizer( orient );
-#ifdef _TACTICSPI_H_
+#ifdef OWN_TITLE_ROW
+    m_titleRow = NewPaneTitleRow( this, auimgr, mycont->m_sCaption,
+                                  [this]() { m_plugin->CloseDashboard( this ); } );
+    wxBoxSizer* windowSizer = new wxBoxSizer( wxVERTICAL );
+    windowSizer->Add( m_titleRow, 0, wxEXPAND, 0 );
+    windowSizer->Add( itemBoxSizer, 1, wxEXPAND, 0 );
+    SetSizerAndFit( windowSizer );
+#elif defined( _TACTICSPI_H_ )
     SetSizerAndFit( itemBoxSizer );
 #else
     SetSizer( itemBoxSizer );
@@ -3898,12 +3948,22 @@ DashboardWindow::~DashboardWindow()
     }
 }
 
+// The client area without the title row, if there is one
+wxSize DashboardWindow::GetInstrumentArea() const
+{
+    wxSize size = GetClientSize();
+#ifdef OWN_TITLE_ROW
+    size.y = wxMax( 1, size.y - m_titleRow->GetRowHeight() );
+#endif
+    return size;
+}
+
 void DashboardWindow::OnSize( wxSizeEvent& event )
 {
     event.Skip();
     for( unsigned int i=0; i<m_ArrayOfInstrument.size(); i++ ) {
         DashboardInstrument* inst = m_ArrayOfInstrument.Item(i)->m_pInstrument;
-        inst->SetMinSize( inst->GetSize( itemBoxSizer->GetOrientation(), GetClientSize() ) );
+        inst->SetMinSize( inst->GetSize( itemBoxSizer->GetOrientation(), GetInstrumentArea() ) );
     }
     Layout();
     Refresh();
@@ -4062,7 +4122,7 @@ void DashboardWindow::SetSizerOrientation( int orient )
     }
     SetMinSize( wxDefaultSize );
     Fit();
-    SetMinSize( itemBoxSizer->GetMinSize() );
+    SetMinSize( GetSizer()->GetMinSize() );
 }
 
 int DashboardWindow::GetSizerOrientation()
@@ -4105,7 +4165,7 @@ void DashboardWindow::SetInstrumentList( wxArrayInt list )
     itemBoxSizer->Clear( true );
 
 #ifdef _TACTICSPI_H_
-    itemBoxSizer->SetSizeHints( this );
+    GetSizer()->SetSizeHints( this );
     Layout();
     Refresh();
 #endif // _TACTICSPI_H_
@@ -4594,25 +4654,25 @@ void DashboardWindow::SetInstrumentList( wxArrayInt list )
             itemBoxSizer->Add( instrument, 0, wxEXPAND, 0 );
 #ifdef _TACTICSPI_H_
             Bind( wxEVT_SIZE, &DashboardWindow::OnSize, this );
-            itemBoxSizer->SetSizeHints( this );
+            GetSizer()->SetSizeHints( this );
             Layout();
 #endif // _TACTICSPI_H_
             if( itemBoxSizer->GetOrientation() == wxHORIZONTAL ) {
                 itemBoxSizer->AddSpacer( 5 );
 #ifdef _TACTICSPI_H_
-                itemBoxSizer->SetSizeHints( this );
+                GetSizer()->SetSizeHints( this );
                 Layout();
 #endif // _TACTICSPI_H_
             }
         }
     }
 #ifdef _TACTICSPI_H_
-    itemBoxSizer->SetSizeHints( this );
+    GetSizer()->SetSizeHints( this );
     Layout();
     Refresh();
 #else
     Fit();
-    SetMinSize( itemBoxSizer->GetMinSize() );
+    SetMinSize( GetSizer()->GetMinSize() );
     Layout();
 #endif // _TACTICSPI_H_
 

@@ -38,6 +38,31 @@
 #include "dashboard_pi.h"
 #include "streamin-sk.h"
 
+#ifdef __OCPN__ANDROID__
+// OpenCPN for Android has no wxSocketInputStream, and a plugin using it
+// cannot be loaded. This does the same with what is there.
+class SkSocketInputStream : public wxInputStream
+{
+public:
+    SkSocketInputStream( wxSocketBase &s ) : m_s( s ) {}
+
+protected:
+    size_t OnSysRead( void *buffer, size_t size ) override
+    {
+        size_t ret = m_s.Read( buffer, size ).LastCount();
+        if ( ret == 0 )
+            m_lasterror = m_s.Error() && m_s.LastError() != wxSOCKET_IOERR
+                ? wxSTREAM_READ_ERROR : wxSTREAM_EOF;
+        return ret;
+    }
+
+private:
+    wxSocketBase &m_s;
+};
+#else
+typedef wxSocketInputStream SkSocketInputStream;
+#endif
+
 extern int g_iDashWindSpeedUnit;
 extern int g_iDashSpeedUnit;
 extern int g_iSpeedFormat;
@@ -380,7 +405,7 @@ wxThread::ExitCode TacticsInstrument_StreamInSkSingle::Entry( )
 
                     if ( readAvailable ) {
 
-                        wxSocketInputStream streamin( (wxSocketBase &)m_socket );
+                        SkSocketInputStream streamin( (wxSocketBase &)m_socket );
                         wxLongLong wxllNowMs;
                         long long  msNow;
                         bool syncerror = false;
