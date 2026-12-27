@@ -81,6 +81,12 @@ class FakeGitHub:
             return {"login": "rgleason", "id": 7, "name": "Rick Gleason"}
         if path == "/repos/rgleason/plugins":
             return {"fork": True, "parent": {"full_name": "OpenCPN/plugins"}, "permissions": {"push": True}}
+        if path == "/repos/douwefokkema/plugins":
+            return {"fork": True, "parent": {"full_name": "rgleason/plugins"},
+                    "source": {"full_name": "OpenCPN/plugins"}, "permissions": {"push": True}}
+        if path == "/repos/someone/plugins":
+            return {"fork": True, "parent": {"full_name": "someone/other"},
+                    "source": {"full_name": "someone/other"}, "permissions": {"push": True}}
         if path == "/repos/OpenCPN/plugins":
             return {"permissions": {"push": self.upstream_write}}
         if "/pulls?" in path:
@@ -175,6 +181,40 @@ class CataloguePullRequest(unittest.TestCase):
         # Upstream itself is unchanged by a dry run.
         branches = subprocess.run(["git", "-C", str(self.upstream), "branch"], capture_output=True, text=True)
         self.assertEqual(branches.stdout.split(), ["*", "master"])
+
+    def add_old_android_entries(self):
+        """Android arm64 and armhf entries of an older release, and another plugin's."""
+        names = []
+        for arch in ("arm64", "armhf"):
+            TARGETS[arch] = (f"android-{arch}", "16", arch)
+            self.addCleanup(TARGETS.pop, arch, None)
+            for name, package in ((None, PACKAGE), ("Other", "other_pi")):
+                file = f"{package}-{self.OLD}-android-{arch}-16-android-{arch}.xml"
+                (self.upstream / "metadata" / file).write_text(catalogue_xml(self.OLD, arch, name), newline="\n")
+                names.append(file)
+        run("add", ".", cwd=self.upstream)
+        run("commit", "-qm", "android entries", cwd=self.upstream)
+        return sorted(name for name in names if name.startswith(PACKAGE))
+
+    def removed_android(self, report):
+        return sorted(item["file"] for item in report["removed"] if item["target"][0].startswith("android"))
+
+    def test_release_without_android_removes_the_old_android_entries(self):
+        old = self.add_old_android_entries()
+        TARGETS.pop("arm64"), TARGETS.pop("armhf")
+        output, report = self.dry_run(self.publication())
+        self.assertEqual(self.removed_android(report), old)
+        self.assertEqual(len(report["removed"]), len(TARGETS) + 2)   # nothing of the other plugin
+        self.assertFalse([line for line in report["changes"] if "other_pi" in line])
+        self.assertIn("no longer built for Android", (output / "pull-request.md").read_text())
+
+    def test_release_with_android_arm64_only_keeps_the_old_armhf_entry(self):
+        old = self.add_old_android_entries()
+        TARGETS.pop("armhf")
+        output, report = self.dry_run(self.publication())
+        self.assertEqual(self.removed_android(report), [name for name in old if "arm64" in name])
+        self.assertEqual(report["untouched_same_plugin"], [name for name in old if "armhf" in name])
+        self.assertNotIn("no longer built for Android", (output / "pull-request.md").read_text())
 
     def test_first_release_into_the_catalogue_only_adds(self):
         for path in (self.upstream / "metadata").glob(f"{PACKAGE}-*"):
@@ -290,6 +330,15 @@ class CataloguePullRequest(unittest.TestCase):
             self.push(publication, reviewed, github=FakeGitHub(upstream_write=True))
         with self.assertRaisesRegex(ValueError, "must be upstream"):
             self.push(publication, reviewed, phase="fork-test")
+
+
+class ForkAccess(unittest.TestCase):
+    def test_fork_of_a_fork_is_accepted(self):
+        catalogue.check_access(FakeGitHub(), "douwefokkema/plugins", "OpenCPN/plugins")
+
+    def test_unrelated_fork_is_refused(self):
+        with self.assertRaisesRegex(ValueError, "not a fork"):
+            catalogue.check_access(FakeGitHub(), "someone/plugins", "OpenCPN/plugins")
 
 
 if __name__ == "__main__":

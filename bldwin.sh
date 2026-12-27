@@ -1,6 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+fail() {
+    echo "ERROR: $*" >&2
+    exit 1
+}
+
 echo "RUN THIS PLUGIN FROM INSIDE THE PLUGIN DIRECTORY"
 # 1. Uses RelWithDebInfo.
 # 2.  wxWidgets root: WX_ROOT, default ../ocpn_wxWidgets (next to the plugin)
@@ -57,18 +62,22 @@ mkdir -p "$BUILD_DIR"
 # 4. Run CMake configure + build
 # ------------------------------------------------------------
 cd "$BUILD_DIR"
+LOG="$BUILD_DIR/OUTPUT.TXT"
 
 echo "Configuring plugin build..."
-cmake -T v143 -A Win32 -DOCPN_TARGET=MSVC ..
+cmake -T v143 -A Win32 -DOCPN_TARGET=MSVC .. >>"$LOG" 2>&1 \
+    || fail "CMake configure failed, see $LOG"
 
 echo "Building plugin (RelWithDebInfo)..."
-cmake --build . --config RelWithDebInfo
+cmake --build . --config RelWithDebInfo >>"$LOG" 2>&1 \
+    || fail "Win32 build failed, see $LOG"
 
 # ------------------------------------------------------------
 # 5. Generate Tarball and XML metadata
 # ------------------------------------------------------------
 echo "Running CPack to generate tarball and XML metadata..."
-cmake --build . --config RelWithDebInfo --target package
+cmake --build . --config RelWithDebInfo --target package >>"$LOG" 2>&1 \
+    || fail "CPack packaging failed, see $LOG"
 
 # ------------------------------------------------------------
 # 6. Insert metadata.xml into tarball (DOUBLE‑TAR REPACK)
@@ -82,15 +91,15 @@ echo "Using XML: $XML_FILE"
 echo "Using TARBALL: $TARBALL"
 
 # Extract outer tar.gz → inner.tar
-gzip -dc "$TARBALL" > inner.tar
+gzip -dc "$TARBALL" > inner.tar || fail "tarball repack failed"
 
 # Extract inner.tar into repack/
 rm -rf repack
 mkdir repack
-tar -xf inner.tar -C repack
+tar -xf inner.tar -C repack || fail "tarball repack failed"
 
 # Copy metadata.xml INTO repack directory
-cp "$XML_FILE" repack/metadata.xml
+cp "$XML_FILE" repack/metadata.xml || fail "tarball repack failed"
 
 # Identify plugin directory inside tarball
 PLUGIN_DIR=""
@@ -114,7 +123,7 @@ INNER_NAME="${TARBALL%.gz}"
 echo "Correct inner tar name: $INNER_NAME"
 
 # Rebuild inner tar with correct name
-tar -cf "$INNER_NAME" -C repack metadata.xml "$PLUGIN_DIR"
+tar -cf "$INNER_NAME" -C repack metadata.xml "$PLUGIN_DIR" || fail "tarball repack failed"
 
 # Safety check
 SIZE=$(stat -c%s "$INNER_NAME")
@@ -126,7 +135,7 @@ if [ "$SIZE" -eq 0 ]; then
 fi
 
 # Recompress using correct name
-gzip -c "$INNER_NAME" > "$TARBALL"
+gzip -c "$INNER_NAME" > "$TARBALL" || fail "tarball repack failed"
 
 # Cleanup
 rm "$INNER_NAME"
@@ -140,8 +149,10 @@ echo "SUCCESS: metadata.xml inserted into tarball."
 # ------------------------------------------------------------
 echo "Copying plugin DLL + PDB into Visual Studio OpenCPN plugin directory..."
 
-cp "$PLUGIN_BUILD/$PLUGIN_NAME.dll" "$OCPN_BUILD/plugins/"
-cp "$PLUGIN_BUILD/$PLUGIN_NAME.pdb" "$OCPN_BUILD/plugins/"
+cp "$PLUGIN_BUILD/$PLUGIN_NAME.dll" "$OCPN_BUILD/plugins/" \
+    || fail "could not copy the DLL to $OCPN_BUILD/plugins - is OpenCPN running?"
+cp "$PLUGIN_BUILD/$PLUGIN_NAME.pdb" "$OCPN_BUILD/plugins/" \
+    || fail "could not copy the PDB to $OCPN_BUILD/plugins - is OpenCPN running?"
 
 echo "Plugin deployed successfully to Visual Studio."
 

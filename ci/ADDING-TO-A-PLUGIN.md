@@ -13,11 +13,11 @@ python tp-setup.py --copy --remove-obsolete ../watchdog_pi   # also git rm the f
 python tp-setup.py --copy --armhf yes ../pypilot_pi         # also build for 32-bit Raspberry Pi and older systems
 ```
 
-`--armhf yes` adds build jobs the template dropped to the plugin's `.circleci/config.yml`, in every workflow: Debian armhf (bookworm, trixie), Android armhf, Ubuntu 22.04 (jammy) and Flatpak 22.08. `--armhf no` leaves them out. Without `--armhf`, a plugin that already has them keeps them, and a plugin whose old `config.yml` builds armhf gets a warning to choose. Debian 11 is not included: packages its builds need are no longer on the Debian servers, and one failed build blocks the whole release.
+`--armhf yes` adds build jobs the template dropped to the plugin's `.circleci/config.yml`, in every workflow: Debian armhf (bookworm, trixie), Ubuntu 22.04 (jammy) and Flatpak 22.08. `--armhf no` leaves them out. Without `--armhf`, a plugin that already has them keeps them, and a plugin whose old `config.yml` builds armhf gets a warning to choose. Debian 11 is not included: packages its builds need are no longer on the Debian servers, and one failed build blocks the whole release.
 
-`--android no` leaves the Android builds out of the plugin's `.circleci/config.yml`, for a plugin that doesn't work on Android (plots_pi: its Android entries were removed from the catalogue). It works with or without `--armhf yes`. Without `--android`, a plugin already on this pipeline keeps what it has; any other gets the Android builds.
+Android is built for arm64 only (the armhf build is no longer added; a catalogue entry from an older armhf release stays until it is removed by hand). `--android no` leaves the Android build out of the plugin's `.circleci/config.yml`, for a plugin that doesn't work on Android; the catalogue PR of its next release then also removes its old Android entries, arm64 and armhf. `--android yes` puts the build back. It works with or without `--armhf yes`. Without `--android`, a plugin already on this pipeline keeps what it has; any other gets the Android builds.
 
-`--copy` runs tp-copy (option A below) and needs a plugin with no uncommitted changes, next to testplugin_pi. The script skips plugins that are not for this pipeline (Shipdriver template, weather_routing_pi, xweather_routing_pi, dashboard_tactics_pi, and ocpn_draw_pi and xgrib_pi, which are not ours) and refuses one whose identity can't be read from `CMakeLists.txt`. Comparing `CMakeLists.txt` with testplugin_pi's stays a manual step.
+`--copy` runs tp-copy (option A below) and needs a plugin with no uncommitted changes, next to testplugin_pi. The script skips plugins that are not for this pipeline (Shipdriver template, weather_routing_pi, xweather_routing_pi, and ocpn_draw_pi and xgrib_pi, which are not ours) and refuses one whose identity can't be read from `CMakeLists.txt`. Comparing `CMakeLists.txt` with testplugin_pi's stays a manual step.
 
 The script also compares the plugin's `opencpn-libs` submodule commit with testplugin_pi's. An older one gets a warning: it lacks fixes the template's builds need (`#include <cstdint>` in the API headers for newer GCC, and `SENTENCE::operator+=(unsigned long long)` for 32-bit MSVC when the plugin links NMEA0183). tp-copy does not touch the submodule: run `mod-update` in the plugin and commit. A newer commit is fine. The comparison uses testplugin_pi's own `opencpn-libs` clone and fetches nothing.
 
@@ -25,7 +25,7 @@ The script checks `LONG_DESCRIPTION` (and `XML_DESCRIPTION`, if the plugin sets 
 
 Before copying, the script checks the `.sh` files tp-copy copies from testplugin_pi (root, `.circleci/`, `ci/`, `cmake/`, `msvc/`, `build-deps/`, `buildosx/`, `mingw/`). If any has Windows (CRLF) line endings, which bash can't run, `--copy` refuses and names them; without `--copy` it only warns.
 
-tp-copy only copies; it removes nothing but an old `ci/publication.json`. The script lists what is left over: the root files the template dropped (`.travis.yml`, `appveyor.yml`, `bld.bat`, `compile.bat`, `make-new-plugin.sh`, `submod-up.bat`, `update_submodule_branch.sh` (now `mod-update.sh`); `--remove-obsolete` removes exactly these with `git rm`), files in the template's folders that the template doesn't have (often the plugin's own, such as `cmake/FindPortaudio.cmake`; never removed), and CI files the plugin's committed `config.yml` runs that the template's doesn't (its own jobs would be lost when tp-copy replaces `config.yml`).
+tp-copy only copies; it removes nothing but an old `ci/publication.json`. The script lists what is left over: the root files the template dropped (`.travis.yml`, `appveyor.yml`, `bld.bat`, `compile.bat`, `make-new-plugin.sh`, `submod-up.bat`, `update_submodule_branch.sh` (now `mod-update.sh`), `bldwin-3264.bat` (now `bldwin.bat` and `bldwin64.bat`); `--remove-obsolete` removes exactly these with `git rm`), files in the template's folders that the template doesn't have (often the plugin's own, such as `cmake/FindPortaudio.cmake`; never removed), and CI files the plugin's committed `config.yml` runs that the template's doesn't (its own jobs would be lost when tp-copy replaces `config.yml`).
 
 ## 1. Copy the files from testplugin_pi
 
@@ -55,7 +55,7 @@ If the plugin's `cmake/`, `msvc/` or `ci/circleci-build-*` files come from an ol
 
 | File | What to change |
 | --- | --- |
-| `.circleci/config.yml` | Keep only the build jobs this plugin builds, in all four workflows (`build_all`, `release`, `tagged`, `selected`). Debian and Flatpak are matrices: change the `release` list (e.g. `[bookworm, trixie, forky]`) or the `sdk` list (e.g. `["24.08", "25.08", "26.08"]`). Set the `catalogue_fork` default to `<your-github-user>/plugins`. Leave the `only` default empty. |
+| `.circleci/config.yml` | Keep only the build jobs this plugin builds, in all four workflows (`build_all`, `release`, `tagged`, `selected`). Debian and Flatpak are matrices: change the `release` list (e.g. `[bookworm, trixie, forky]`) or the `sdk` list (e.g. `["24.08", "25.08", "26.08"]`). Leave the `catalogue_fork` default empty: the catalogue PR then goes through `<owner of the CircleCI project>/plugins`, so the same file works in your repository and, after a PR, in the author's. Leave the `only` default empty. |
 | `CMakeLists.txt` | `PACKAGE`, `COMMON_NAME`, `CLOUDSMITH_USER`, `CLOUDSMITH_BASE_REPOSITORY` (the repository name without `-prod`) and `PROD`. The release scripts read the plugin's identity from these (`ci/plugin_identity.py`); there is no separate identity file. Check it with `python ci/plugin_identity.py`. |
 
 ## 3. Check locally
@@ -74,7 +74,7 @@ Both must pass. The second one checks that every workflow in `config.yml` builds
 1. Make sure the plugin's alpha, beta and prod repositories exist on Cloudsmith.
 2. Add `CLOUDSMITH_API_KEY` as a project environment variable.
 3. In **Project Settings → Advanced**, leave **Pass secrets to builds from forked pull requests** off.
-4. In **Organization Settings → Contexts → `opencpn-plugins-pr`**, add this project to the project restriction. Plugins in the same CircleCI organization share this context and its `CATALOGUE_GITHUB_TOKEN`, so you set them up only once. A plugin in another organization needs its own context and token.
+4. In **Organization Settings → Contexts → `opencpn-plugins-pr`**, add this project to the project restriction. Plugins in the same CircleCI organization share this context and its `CATALOGUE_GITHUB_TOKEN`, so you set them up only once. A plugin in another organization needs its own context and token. That includes the plugin's author, if they release from their own repository after merging your PR: they need a fork `<their-github-user>/plugins` of OpenCPN/plugins, the context `opencpn-plugins-pr` with a token that can push to that fork, and a `CLOUDSMITH_API_KEY` that can write to the plugin's repositories.
 
 ## 5. Test, then release
 

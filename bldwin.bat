@@ -27,7 +27,6 @@ REM 1. Define paths
 REM ------------------------------------------------------------
 set PLUGIN_ROOT=%cd%
 set BUILD_DIR=%PLUGIN_ROOT%\build
-set BUILD_DIR64==%PLUGIN_ROOT%\build64
 set PLUGIN_BUILD=%BUILD_DIR%\RelWithDebInfo
 
 if not defined OCPN_ROOT for %%I in ("%cd%\..\opencpn") do set "OCPN_ROOT=%%~fI"
@@ -44,15 +43,11 @@ for %%D in ("%PLUGIN_ROOT%") do set PLUGIN_NAME=%%~nxD
 echo Plugin name detected: %PLUGIN_NAME%
 
 REM ------------------------------------------------------------
-REM 3. Remove build directories if they exist
+REM 3. Remove build directory if it exists; build64 belongs to bldwin64
 REM ------------------------------------------------------------
 if exist "%BUILD_DIR%" (
     echo Removing existing build directory...
     rmdir /S /Q "%BUILD_DIR%"
-)
-if exist "%BUILD_DIR64%" (
-    echo Removing existing build directory...
-    rmdir /S /Q "%BUILD_DIR64%"	
 )
 
 echo Creating fresh build directory...
@@ -64,16 +59,25 @@ REM ------------------------------------------------------------
 cd "%BUILD_DIR%"
 
 echo Configuring plugin build...
-cmake -T v143 -A Win32 -DOCPN_TARGET=MSVC .. >>OUTPUT.TXT 2>&1
+cmake -T v143 -A Win32 -DOCPN_TARGET=MSVC .. >>OUTPUT.TXT 2>&1 || (
+    echo ERROR: CMake configure failed, see "%BUILD_DIR%\OUTPUT.TXT"
+    exit /b 1
+)
 
 echo Building plugin (RelWithDebInfo)...
-cmake --build . --config RelWithDebInfo >>OUTPUT.TXT 2>&1
+cmake --build . --config RelWithDebInfo >>OUTPUT.TXT 2>&1 || (
+    echo ERROR: Win32 build failed, see "%BUILD_DIR%\OUTPUT.TXT"
+    exit /b 1
+)
 
 REM ------------------------------------------------------------
 REM 5. Generate Tarball and XML metadata
 REM ------------------------------------------------------------
 echo Running CPack to generate tarball and XML metadata...
-cmake --build . --config RelWithDebInfo --target package >>OUTPUT.TXT 2>&1
+cmake --build . --config RelWithDebInfo --target package >>OUTPUT.TXT 2>&1 || (
+    echo ERROR: CPack packaging failed, see "%BUILD_DIR%\OUTPUT.TXT"
+    exit /b 1
+)
 
 REM ------------------------------------------------------------
 REM 6. Insert metadata.xml into tarball - DOUBLE TAR REPACK
@@ -87,15 +91,24 @@ echo Using XML: %XML_FILE%
 echo Using TARBALL: %TARBALL%
 
 REM Extract outer tar.gz → inner.tar
-gzip -d -c "%TARBALL%" > inner.tar
+gzip -d -c "%TARBALL%" > inner.tar || (
+    echo ERROR: tarball repack failed
+    exit /b 1
+)
 
 REM Extract inner.tar into repack/
 rmdir /s /q repack 2>nul
 mkdir repack
-tar -xf inner.tar -C repack
+tar -xf inner.tar -C repack || (
+    echo ERROR: tarball repack failed
+    exit /b 1
+)
 
 REM Copy metadata.xml INTO repack directory
-copy /Y "%XML_FILE%" "repack\metadata.xml"
+copy /Y "%XML_FILE%" "repack\metadata.xml" || (
+    echo ERROR: tarball repack failed
+    exit /b 1
+)
 
 REM Identify plugin directory inside tarball
 set PLUGIN_DIR=
@@ -117,7 +130,10 @@ set INNER_NAME=%TARBALL:.gz=%
 echo Correct inner tar name: %INNER_NAME%
 
 REM Rebuild inner tar with correct name
-tar -cf "%INNER_NAME%" -C repack metadata.xml "%PLUGIN_DIR%"
+tar -cf "%INNER_NAME%" -C repack metadata.xml "%PLUGIN_DIR%" || (
+    echo ERROR: tarball repack failed
+    exit /b 1
+)
 
 REM Safety check
 for %%A in ("%INNER_NAME%") do set SIZE=%%~zA
@@ -129,7 +145,10 @@ if "%SIZE%"=="0" (
 )
 
 REM Recompress using correct name
-gzip -c "%INNER_NAME%" > "%TARBALL%"
+gzip -c "%INNER_NAME%" > "%TARBALL%" || (
+    echo ERROR: tarball repack failed
+    exit /b 1
+)
 
 REM Cleanup
 del "%INNER_NAME%"
@@ -143,10 +162,17 @@ REM 7. Copy plugin DLL + PDB into OpenCPN plugin folder
 REM ------------------------------------------------------------
 echo "Copying plugin DLL + PDB into Visual Studio OpenCPN plugin directory..."
 
-copy /Y "%PLUGIN_BUILD%\%PLUGIN_NAME%.dll" "%OCPN_BUILD%\plugins\"
-copy /Y "%PLUGIN_BUILD%\%PLUGIN_NAME%.pdb" "%OCPN_BUILD%\plugins\"
+copy /Y "%PLUGIN_BUILD%\%PLUGIN_NAME%.dll" "%OCPN_BUILD%\plugins\" || (
+    echo ERROR: could not copy the DLL to "%OCPN_BUILD%\plugins" - is OpenCPN running?
+    exit /b 1
+)
+copy /Y "%PLUGIN_BUILD%\%PLUGIN_NAME%.pdb" "%OCPN_BUILD%\plugins\" || (
+    echo ERROR: could not copy the PDB to "%OCPN_BUILD%\plugins" - is OpenCPN running?
+    exit /b 1
+)
 
 echo Plugin deployed successfully to Visual Studio.
 
 
 endlocal
+exit /b 0

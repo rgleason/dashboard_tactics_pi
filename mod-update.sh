@@ -1,3 +1,4 @@
+#!/usr/bin/env bash
 # Update the current opencpn-libs submodule linkage and optionally commit it
 
 if [[ "$#" -eq 1 && ( "$1" == "-h" || "$1" == "-help" ) ]]; then
