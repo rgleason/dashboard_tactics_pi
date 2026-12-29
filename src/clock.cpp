@@ -146,11 +146,12 @@ wxSize DashboardInstrument_Moon::GetSize( int orient, wxSize hint )
       wxClientDC dc(this);
       int w;
       dc.GetTextExtent(m_title, &w, &m_TitleHeight, 0, 0, g_pFontTitle);
+      m_radius = Px(14);
 
       if( orient== wxHORIZONTAL ) {
-          return wxSize( DefaultWidth, wxMax(m_TitleHeight+10+m_radius*2, hint.y) );
+          return wxSize( DefaultWidth, wxMax(m_TitleHeight+Px(10)+m_radius*2, hint.y) );
       } else {
-          return wxSize( wxMax(hint.x, DefaultWidth), m_TitleHeight+10+m_radius*2 );
+          return wxSize( wxMax(hint.x, DefaultWidth), m_TitleHeight+Px(10)+m_radius*2 );
       }
 }
 
@@ -185,23 +186,23 @@ void DashboardInstrument_Moon::Draw(wxGCDC* dc)
     GetGlobalColor(_T("DASHL"), &cl0);
     dc->SetBrush(cl0);
     wxPoint points[3];
-    points[0].x = 5;
-    points[0].y = m_TitleHeight+m_radius*2+6;
+    points[0].x = Px(5);
+    points[0].y = m_TitleHeight+m_radius*2+Px(6);
     points[1].x = sz.x/2;
-    points[1].y = m_TitleHeight+10;
-    points[2].x = sz.x-5;
-    points[2].y = m_TitleHeight+m_radius*2+6;
+    points[1].y = m_TitleHeight+Px(10);
+    points[2].x = sz.x-Px(5);
+    points[2].y = m_TitleHeight+m_radius*2+Px(6);
     dc->DrawPolygon(3, points, 0, 0);
 
-    int x = 2+m_radius+(sz.x-m_radius-2)/8*m_phase;
-    int y = m_TitleHeight+m_radius+5;
+    int x = Px(2)+m_radius+(sz.x-m_radius-Px(2))/8*m_phase;
+    int y = m_TitleHeight+m_radius+Px(5);
 
     /* Moon phases are seen upside-down on the southern hemisphere */
     int startangle = ( m_hemisphere == _("N") ? -90 : 90 );
 
     GetGlobalColor(_T("DASH2"), &cl0);
     GetGlobalColor(_T("DASH1"), &cl1);
-    GetGlobalColor(_T("DASHF"), &cl2);
+    GetInkColour(&cl2);
 
     dc->SetBrush(cl0);
     dc->DrawCircle( x, y, m_radius );
@@ -214,33 +215,33 @@ void DashboardInstrument_Moon::Draw(wxGCDC* dc)
         dc->DrawCircle( x, y, m_radius );
     break;
     case 1:
-        dc->DrawEllipticArc( x-m_radius, m_TitleHeight+5, m_radius*2, m_radius*2, startangle, startangle+180 );
+        dc->DrawEllipticArc( x-m_radius, m_TitleHeight+Px(5), m_radius*2, m_radius*2, startangle, startangle+180 );
         dc->SetBrush( cl0 );
-        dc->DrawEllipticArc( x-m_radius/2, m_TitleHeight+5, m_radius, m_radius*2, startangle, startangle+180 );
+        dc->DrawEllipticArc( x-m_radius/2, m_TitleHeight+Px(5), m_radius, m_radius*2, startangle, startangle+180 );
     break;
     case 2:
         dc->SetBrush( cl1 );
-        dc->DrawEllipticArc( x-m_radius, m_TitleHeight+5, m_radius*2, m_radius*2, startangle, startangle+180 );
+        dc->DrawEllipticArc( x-m_radius, m_TitleHeight+Px(5), m_radius*2, m_radius*2, startangle, startangle+180 );
     break;
     case 3:
         //if( m_hemisphere == _("N") ) {
-        dc->DrawEllipticArc( x-m_radius/2, m_TitleHeight+5, m_radius, m_radius*2, -startangle, 180-startangle );
-        dc->DrawEllipticArc( x-m_radius, m_TitleHeight+5, m_radius*2, m_radius*2, startangle, startangle+180 );
+        dc->DrawEllipticArc( x-m_radius/2, m_TitleHeight+Px(5), m_radius, m_radius*2, -startangle, 180-startangle );
+        dc->DrawEllipticArc( x-m_radius, m_TitleHeight+Px(5), m_radius*2, m_radius*2, startangle, startangle+180 );
     break;
     case 4:
         dc->DrawCircle( x, y, m_radius );
     break;
     case 5:
-        dc->DrawEllipticArc( x-m_radius, m_TitleHeight+5, m_radius*2, m_radius*2, -startangle, 180-startangle );
-        dc->DrawEllipticArc( x-m_radius/2, m_TitleHeight+5, m_radius, m_radius*2, startangle, startangle+180 );
+        dc->DrawEllipticArc( x-m_radius, m_TitleHeight+Px(5), m_radius*2, m_radius*2, -startangle, 180-startangle );
+        dc->DrawEllipticArc( x-m_radius/2, m_TitleHeight+Px(5), m_radius, m_radius*2, startangle, startangle+180 );
     break;
     case 6:
-        dc->DrawEllipticArc( x-m_radius, m_TitleHeight+5, m_radius*2, m_radius*2, -startangle, 180-startangle );
+        dc->DrawEllipticArc( x-m_radius, m_TitleHeight+Px(5), m_radius*2, m_radius*2, -startangle, 180-startangle );
     break;
     case 7:
-        dc->DrawEllipticArc( x-m_radius, m_TitleHeight+5, m_radius*2, m_radius*2, -startangle, 180-startangle );
+        dc->DrawEllipticArc( x-m_radius, m_TitleHeight+Px(5), m_radius*2, m_radius*2, -startangle, 180-startangle );
         dc->SetBrush( cl0 );
-        dc->DrawEllipticArc( x-m_radius/2, m_TitleHeight+5, m_radius, m_radius*2, -startangle, 180-startangle );
+        dc->DrawEllipticArc( x-m_radius/2, m_TitleHeight+Px(5), m_radius, m_radius*2, -startangle, 180-startangle );
     break;
     }
     dc->SetPen( cl2 );
@@ -337,11 +338,11 @@ void DashboardInstrument_Sun::Draw(wxGCDC* dc)
       wxColour cl;
 
       dc->SetFont(*g_pFontData);
-      GetGlobalColor(_T("DASHF"), &cl);
+      GetInkColour(&cl);
       dc->SetTextForeground(cl);
 
-      dc->DrawText(m_sunrise, 10, m_TitleHeight);
-      dc->DrawText(m_sunset, 10, m_TitleHeight+m_DataHeight);
+      dc->DrawText(m_sunrise, Px(10), m_TitleHeight);
+      dc->DrawText(m_sunset, Px(10), m_TitleHeight+m_DataHeight);
 }
 
 void DashboardInstrument_Sun::SetUtcTime( wxDateTime data )

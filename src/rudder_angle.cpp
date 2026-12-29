@@ -129,8 +129,8 @@ void DashboardInstrument_RudderAngle::DrawFrame(wxGCDC* dc)
 
       wxPen pen;
       pen.SetStyle(wxPENSTYLE_SOLID);
-      pen.SetWidth(2);
-      GetGlobalColor(_T("DASHF"), &cl);
+      pen.SetWidth(Px(2));
+      GetInkColour(&cl);
       pen.SetColour(cl);
       dc->SetPen(pen);
 

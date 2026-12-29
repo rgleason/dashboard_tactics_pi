@@ -235,7 +235,7 @@ void DashboardInstrument_Dial::DrawFrame( wxGCDC* dc )
 
         // Some platforms have trouble with transparent pen.
         // so we simply draw arcs for the outer ring.
-        GetGlobalColor( _T("DASHF"), &cl );
+        GetInkColour(&cl);
         pen.SetWidth( penwidth );
         pen.SetColour( cl );
         dc->SetPen( pen );
@@ -252,7 +252,7 @@ void DashboardInstrument_Dial::DrawFrame( wxGCDC* dc )
         
     }
     else{
-        GetGlobalColor( _T("DASHF"), &cl );
+        GetInkColour(&cl);
         pen.SetColour( cl );
         dc->SetPen( pen );
         dc->DrawCircle( m_cx, m_cy, m_radius );
@@ -264,7 +264,7 @@ void DashboardInstrument_Dial::DrawMarkers(wxGCDC* dc)
     if( m_MarkerOption == DIAL_MARKER_NONE ) return;
 
     wxColour cl;
-    GetGlobalColor( _T("DASHF"), &cl );
+    GetInkColour(&cl);
     int penwidth = GetClientSize().x / 100;
     wxPen pen( cl, penwidth, wxPENSTYLE_SOLID );
     dc->SetPen( pen );
@@ -282,7 +282,7 @@ void DashboardInstrument_Dial::DrawMarkers(wxGCDC* dc)
             if( a > 180 ) GetGlobalColor( _T("DASHR"), &cl );
             else if( ( a > 0 ) && ( a < 180 ) ) GetGlobalColor( _T("DASHG"), &cl );
             else
-                GetGlobalColor( _T("DASHF"), &cl );
+                GetInkColour(&cl);
 
             pen.SetColour( cl );
             dc->SetPen( pen );
@@ -301,7 +301,7 @@ void DashboardInstrument_Dial::DrawMarkers(wxGCDC* dc)
     }
     // We must reset pen color so following drawings are fine
     if( m_MarkerOption == DIAL_MARKER_REDGREEN ) {
-        GetGlobalColor( _T("DASHF"), &cl );
+        GetInkColour(&cl);
         pen.SetStyle( wxPENSTYLE_SOLID );
         pen.SetColour( cl );
         dc->SetPen( pen );
@@ -316,12 +316,12 @@ void DashboardInstrument_Dial::DrawLabels(wxGCDC* dc)
       wxPoint TextPoint;
       wxPen pen;
       wxColor cl;
-      GetGlobalColor(_T("DASHF"), &cl);
+      GetInkColour(&cl);
 
 #ifdef __WXMSW__
       wxSize size = GetClientSize();
       //        Create a new bitmap for this method graphics
-      wxBitmap tbm( size.x, size.y, -1 );
+      wxBitmap tbm = TextBitmap(this, size.x, size.y);
       wxMemoryDC tdc( tbm );
 
       wxColour cback;
@@ -417,7 +417,7 @@ void DashboardInstrument_Dial::DrawData(wxGCDC* dc, double value,
 
       dc->SetFont(*g_pFontLabel);
       wxColour cl;
-      GetGlobalColor(_T("DASHF"), &cl);
+      GetInkColour(&cl);
       dc->SetTextForeground(cl);
 
       wxSize size = GetClientSize();
@@ -506,7 +506,7 @@ void DashboardInstrument_Dial::DrawData(wxGCDC* dc, double value,
      wxColour c2;
      GetGlobalColor( _T("DASHB"), &c2 );
      wxColour c3;
-     GetGlobalColor( _T("DASHF"), &c3 );
+     GetInkColour(&c3);
 
      wxStringTokenizer tkz( text, _T("\n") );
       wxString token;
@@ -517,7 +517,7 @@ void DashboardInstrument_Dial::DrawData(wxGCDC* dc, double value,
 
 #ifdef __WXMSW__
         if( g_pFontLabel->GetPointSize() <= 12 ) {
-            wxBitmap tbm( width, height, -1 );
+            wxBitmap tbm = TextBitmap(this, width, height);
             wxMemoryDC tdc( tbm );
 
             tdc.SetBackground( c2 );
@@ -548,7 +548,7 @@ void DashboardInstrument_Dial::DrawForeground(wxGCDC* dc)
       wxPen pen1;
       pen1.SetStyle(wxPENSTYLE_SOLID);
       pen1.SetColour(cl);
-      pen1.SetWidth(2);
+      pen1.SetWidth(Px(2));
       dc->SetPen(pen1);
       GetGlobalColor(_T("DASH1"), &cl);
       wxBrush brush1;
@@ -610,7 +610,7 @@ void DrawCompassRose(wxGCDC* dc, int cx, int cy, int radius, int startangle, boo
       wxColour cl;
       wxPen* pen;
       GetGlobalColor(_T("DASH2"), &cl);
-      pen = wxThePenList->FindOrCreatePen( cl, 1, wxPENSTYLE_SOLID );
+      pen = wxThePenList->FindOrCreatePen(cl, Px(1), wxPENSTYLE_SOLID );
       wxBrush* b2 = wxTheBrushList->FindOrCreateBrush( cl );
 
       GetGlobalColor(_T("DASH1"), &cl);
@@ -670,7 +670,7 @@ void DrawBoat( wxGCDC* dc, int cx, int cy, int radius )
     // Now draw the boat
     wxColour cl;
     GetGlobalColor(_T("DASH2"), &cl);
-    wxPen* pen = wxThePenList->FindOrCreatePen( cl, 1, wxPENSTYLE_SOLID );
+    wxPen* pen = wxThePenList->FindOrCreatePen(cl, Px(1), wxPENSTYLE_SOLID );
     dc->SetPen( *pen );
     GetGlobalColor(_T("DASH1"), &cl);
     dc->SetBrush(cl);

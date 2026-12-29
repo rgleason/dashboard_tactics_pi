@@ -205,7 +205,7 @@ void TacticsInstrument_StreamInSkSingle::Draw(wxGCDC* dc)
 {
 	wxColour cl;
 #ifdef __WXMSW__
-	wxBitmap tbm(dc->GetSize().x, m_DataHeight, -1);
+	wxBitmap tbm = TextBitmap(this, dc->GetSize().x, m_DataHeight);
 	wxMemoryDC tdc(tbm);
 	wxColour c2;
 	GetGlobalColor(_T("DASHB"), &c2);
@@ -213,20 +213,20 @@ void TacticsInstrument_StreamInSkSingle::Draw(wxGCDC* dc)
 	tdc.Clear();
 
 	tdc.SetFont(*g_pFontData);
-	GetGlobalColor(_T("DASHF"), &cl);
+	GetInkColour(&cl);
 	tdc.SetTextForeground(cl);
 
-	tdc.DrawText(m_data, 10, 0);
+	tdc.DrawText(m_data, Px(10), 0);
 
 	tdc.SelectObject(wxNullBitmap);
 
 	dc->DrawBitmap(tbm, 0, m_TitleHeight, false);
 #else
 	dc->SetFont(*g_pFontData);
-	GetGlobalColor(_T("DASHF"), &cl);
+	GetInkColour(&cl);
 	dc->SetTextForeground(cl);
 
-	dc->DrawText(m_data, 10, m_TitleHeight);
+	dc->DrawText(m_data, Px(10), m_TitleHeight);
 
 #endif
 

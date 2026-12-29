@@ -247,11 +247,12 @@ wxSize DashboardInstrument_WindDirHistory::GetSize( int orient, wxSize hint )
       wxClientDC dc(this);
       int w;
       dc.GetTextExtent(m_title, &w, &m_TitleHeight, 0, 0, g_pFontTitle);
+      m_TopLineHeight = Px(35);
       if( orient == wxHORIZONTAL ) {
-        return wxSize( DefaultWidth, wxMax(m_TitleHeight+140, hint.y) );
+        return wxSize( DefaultWidth, wxMax(m_TitleHeight+Px(140), hint.y) );
       }
       else {
-        return wxSize( wxMax(hint.x, DefaultWidth), wxMax(m_TitleHeight+140, hint.y) );
+        return wxSize( wxMax(hint.x, DefaultWidth), wxMax(m_TitleHeight+Px(140), hint.y) );
       }
 }
 void DashboardInstrument_WindDirHistory::SetData(
@@ -475,7 +476,7 @@ void  DashboardInstrument_WindDirHistory::DrawWindDirScale(wxGCDC* dc)
   wxColour cl;
   wxPen pen;
   int width, height;
-  cl=wxColour(204,41,41,255); //red, opague
+  cl=OnDash(wxColour(204,41,41,255)); //red, opague
 
   dc->SetTextForeground(cl);
   dc->SetFont(*g_pFontSmall);
@@ -543,7 +544,7 @@ void  DashboardInstrument_WindDirHistory::DrawWindSpeedScale(wxGCDC* dc)
   wxColour cl;
   int width, height;
 
-  cl=wxColour(61,61,204,255);
+  cl=OnDash(wxColour(61,61,204,255));
   dc->SetTextForeground(cl);
   dc->SetFont(*g_pFontSmall);
   //round maxWindSpd up to the next full knot; nicer view ...
@@ -636,18 +637,18 @@ void  DashboardInstrument_WindDirHistory::DrawWindSpeedScale(wxGCDC* dc)
 	label5.Printf(_T("%.0f %s"), 0.0, m_WindSpeedUnit.c_str());
   }
   dc->GetTextExtent(label1, &m_LeftLegend, &height, 0, 0, g_pFontSmall);
-  dc->DrawText(label1, 4, (int)(m_TopLineHeight-height/2));
+  dc->DrawText(label1, Px(4), (int)(m_TopLineHeight-height/2));
   dc->GetTextExtent(label2, &width, &height, 0, 0, g_pFontSmall);
-  dc->DrawText(label2, 4, (int)(m_TopLineHeight+m_DrawAreaRect.height/4-height/2));
+  dc->DrawText(label2, Px(4), (int)(m_TopLineHeight+m_DrawAreaRect.height/4-height/2));
   m_LeftLegend = wxMax(width,m_LeftLegend);
   dc->GetTextExtent(label3, &width, &height, 0, 0, g_pFontSmall);
-  dc->DrawText(label3, 4, (int)(m_TopLineHeight+m_DrawAreaRect.height/2-height/2));
+  dc->DrawText(label3, Px(4), (int)(m_TopLineHeight+m_DrawAreaRect.height/2-height/2));
   m_LeftLegend = wxMax(width,m_LeftLegend);
   dc->GetTextExtent(label4, &width, &height, 0, 0, g_pFontSmall);
-  dc->DrawText(label4, 4, (int)(m_TopLineHeight+m_DrawAreaRect.height*0.75-height/2));
+  dc->DrawText(label4, Px(4), (int)(m_TopLineHeight+m_DrawAreaRect.height*0.75-height/2));
   m_LeftLegend = wxMax(width,m_LeftLegend);
   dc->GetTextExtent(label5, &width, &height, 0, 0, g_pFontSmall);
-  dc->DrawText(label5, 4,  (int)(m_TopLineHeight+m_DrawAreaRect.height-height/2));
+  dc->DrawText(label5, Px(4),  (int)(m_TopLineHeight+m_DrawAreaRect.height-height/2));
   m_LeftLegend = wxMax(width,m_LeftLegend);
   m_LeftLegend+=4;
 }
@@ -669,7 +670,7 @@ void DashboardInstrument_WindDirHistory::DrawBackground(wxGCDC* dc)
   //---------------------------------------------------------------------------------
   // horizontal lines
   //---------------------------------------------------------------------------------
-  GetGlobalColor(_T("UBLCK"), &cl);
+  GetGlobalColor(_T("UBLCK"), &cl); cl = OnDash(cl);
   pen.SetColour(cl);
   dc->SetPen(pen);
   dc->DrawLine(m_LeftLegend+3, m_TopLineHeight, m_WindowRect.width-3-m_RightLegend, m_TopLineHeight); // the upper line
@@ -758,7 +759,7 @@ void DashboardInstrument_WindDirHistory::DrawForeground(wxGCDC* dc)
   // wind direction
   //---------------------------------------------------------------------------------
   dc->SetFont(*g_pFontData);
-  col=wxColour(204,41,41,255); //red, opaque
+  col=OnDash(wxColour(204,41,41,255)); //red, opaque
   dc->SetTextForeground(col);
   if(!m_IsRunning)
     WindAngle=_T("TWD ---");
@@ -771,8 +772,8 @@ void DashboardInstrument_WindDirHistory::DrawForeground(wxGCDC* dc)
   dc->GetTextExtent(WindAngle, &degw, &degh, 0, 0, g_pFontData);
   dc->DrawText(WindAngle, m_WindowRect.width-degw-m_RightLegend-3, m_TopLineHeight-degh);
   pen.SetStyle(wxPENSTYLE_SOLID);
-  pen.SetColour(wxColour(204,41,41 ,96)); //red, transparent
-  pen.SetWidth(1);
+  pen.SetColour(OnDash(wxColour(204,41,41 ,96))); //red, transparent
+  pen.SetWidth(Px(1));
   dc->SetPen( pen );
   ratioH = (double) m_DrawAreaRect.height / m_WindDirRange;
   m_DrawAreaRect.SetWidth(m_WindowRect.width - 6 - m_LeftLegend-m_RightLegend);
@@ -797,8 +798,8 @@ void DashboardInstrument_WindDirHistory::DrawForeground(wxGCDC* dc)
   //exponential smoothing of direction
   //---------------------------------------------------------------------------------
   pen.SetStyle(wxPENSTYLE_SOLID);
-  pen.SetColour(wxColour(204,41,41 ,255));
-  pen.SetWidth(2);
+  pen.SetColour(OnDash(wxColour(204,41,41 ,255)));
+  pen.SetWidth(Px(2));
   dc->SetPen( pen );
   pointAngle_old.x=3+m_LeftLegend;
   pointAngle_old.y = m_TopLineHeight+m_DrawAreaRect.height - (m_ExpSmoothArrayWindDir[0]-m_MinWindDir) * ratioH;
@@ -814,7 +815,7 @@ void DashboardInstrument_WindDirHistory::DrawForeground(wxGCDC* dc)
   //---------------------------------------------------------------------------------
   // wind speed
   //---------------------------------------------------------------------------------
-  col=wxColour(61,61,204,255); //blue, opaque
+  col=OnDash(wxColour(61,61,204,255)); //blue, opaque
   dc->SetFont(*g_pFontData);
   dc->SetTextForeground(col);
 #ifdef _TACTICSPI_H_
@@ -847,8 +848,8 @@ void DashboardInstrument_WindDirHistory::DrawForeground(wxGCDC* dc)
   dc->DrawText(wxString::Format(_("Max %.1f %s since %02d:%02d  Overall %.1f %s"), m_MaxWindSpd, m_WindSpeedUnit.c_str(), hour, min, m_TotalMaxWindSpd, m_WindSpeedUnit.c_str()), m_LeftLegend + 3 + 2 + degw, m_TopLineHeight - degh + 5);
 #endif // _TACTICSPI_H_
   pen.SetStyle(wxPENSTYLE_SOLID);
-  pen.SetColour(wxColour(61,61,204,96)); //blue, transparent
-  pen.SetWidth(1);
+  pen.SetColour(OnDash(wxColour(61,61,204,96))); //blue, transparent
+  pen.SetWidth(Px(1));
   dc->SetPen( pen );
   ratioH = (double)m_DrawAreaRect.height / m_MaxWindSpdScale;
   wxPoint  pointsSpd[WIND_RECORD_COUNT+2],pointSpeed_old;
@@ -871,8 +872,8 @@ void DashboardInstrument_WindDirHistory::DrawForeground(wxGCDC* dc)
   //exponential smoothing of speed
   //---------------------------------------------------------------------------------
   pen.SetStyle(wxPENSTYLE_SOLID);
-  pen.SetColour(wxColour(61,61,204,255)); //blue, opaque
-  pen.SetWidth(2);
+  pen.SetColour(OnDash(wxColour(61,61,204,255))); //blue, opaque
+  pen.SetWidth(Px(2));
   dc->SetPen( pen );
   pointSpeed_old.x=m_LeftLegend+3;
   pointSpeed_old.y = m_TopLineHeight+m_DrawAreaRect.height - m_ExpSmoothArrayWindSpd[0] * ratioH;
@@ -888,7 +889,7 @@ void DashboardInstrument_WindDirHistory::DrawForeground(wxGCDC* dc)
   //---------------------------------------------------------------------------------
   //draw vertical timelines every 5 minutes
   //---------------------------------------------------------------------------------
-  GetGlobalColor(_T("UBLCK"), &col);
+  GetGlobalColor(_T("UBLCK"), &col); col = OnDash(col);
   pen.SetColour(col);
   pen.SetStyle(wxPENSTYLE_DOT);
   dc->SetPen(pen);

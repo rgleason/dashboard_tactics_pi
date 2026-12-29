@@ -35,6 +35,84 @@
 #include "instrument.h"
 #include "wx28compat.h"
 
+double g_dInstrumentScale = 1.0;
+
+UseScale::UseScale(const wxWindow *window) : m_before(g_dInstrumentScale)
+{
+#ifdef __OCPN__ANDROID__
+      wxUnusedVar(window);
+#else
+      g_dInstrumentScale = window->FromDIP(100) / 100.0;
+#endif
+}
+
+UseScale::~UseScale()
+{
+      g_dInstrumentScale = m_before;
+}
+
+wxBitmap TextBitmap(const wxWindow *window, int width, int height)
+{
+      wxBitmap bitmap(width, height, -1);
+#ifdef __WXMSW__
+      bitmap.SetScaleFactor(window->GetDPIScaleFactor());
+#else
+      wxUnusedVar(window);
+#endif
+      return bitmap;
+}
+
+static double Brightness(const wxColour& c)
+{
+      return 0.05 + 0.2126 * pow(c.Red() / 255.0, 2.2)
+            + 0.7152 * pow(c.Green() / 255.0, 2.2)
+            + 0.0722 * pow(c.Blue() / 255.0, 2.2);
+}
+
+static double Contrast(const wxColour& a, const wxColour& b)
+{
+      const double x = Brightness(a), y = Brightness(b);
+      return wxMax(x, y) / wxMin(x, y);
+}
+
+void GetInkColour(wxColour *colour)
+{
+      wxColour back;
+      GetGlobalColor(_T("DASHB"), &back);
+      GetGlobalColor(_T("DASHF"), colour);
+      if (!back.IsOk()) return;
+      if (Brightness(back) > 0.4) {
+            *colour = *wxBLACK;
+            return;
+      }
+      // At dusk and night a grey that is just light enough to be read
+      const double enough = 4.6;
+      if (colour->IsOk() && Contrast(*colour, back) >= enough) return;
+      for (int grey = 120; grey <= 255; grey += 5) {
+            *colour = wxColour(grey, grey, grey);
+            if (Contrast(*colour, back) >= enough) return;
+      }
+}
+
+wxColour OnDash(const wxColour& colour)
+{
+      wxColour back, text;
+      GetGlobalColor(_T("DASHB"), &back);
+      GetInkColour(&text);
+      if (!back.IsOk() || !text.IsOk() || Brightness(back) > 0.25) return colour;
+      const double enough = 0.9 * Contrast(text, back);
+      wxColour shown = colour;
+      for (int i = 1; i <= 10 && Contrast(shown, back) < enough; i++) {
+            const double part = i / 10.0;
+            shown = wxColour(
+                  (unsigned char)wxRound(colour.Red() + (text.Red() - colour.Red()) * part),
+                  (unsigned char)wxRound(colour.Green() + (text.Green() - colour.Green()) * part),
+                  (unsigned char)wxRound(colour.Blue() + (text.Blue() - colour.Blue()) * part),
+                  colour.Alpha());
+      }
+      return shown;
+}
+
 #ifdef _TACTICSPI_H_
 #include "plugin_ids.h"
 wxBEGIN_EVENT_TABLE (DashboardInstrument,wxControl)
@@ -153,6 +231,7 @@ void DashboardInstrument::OnEraseBackground(wxEraseEvent& WXUNUSED(evt))
 
 void DashboardInstrument::OnPaint( wxPaintEvent& WXUNUSED(event) )
 {
+    UseScale scale( this );
     wxAutoBufferedPaintDC pdc( this );
     if( !pdc.IsOk() ) {
         wxLogMessage( _T("DashboardInstrument::OnPaint() fatal: wxAutoBufferedPaintDC.IsOk() false.") );
@@ -200,9 +279,9 @@ void DashboardInstrument::OnPaint( wxPaintEvent& WXUNUSED(event) )
             dc.DrawRoundedRectangle( 0, 0, size.x, m_TitleHeight, 3 );
 
             dc.SetFont( *g_pFontTitle );
-            GetGlobalColor( _T("DASHF"), &cl );
+            GetInkColour(&cl);
             dc.SetTextForeground( cl );
-            dc.DrawText( m_title, 5, 0 );
+            dc.DrawText( m_title, Px(5), 0 );
         }
 
 #ifdef __WXMSW__
@@ -221,9 +300,9 @@ void DashboardInstrument::OnPaint( wxPaintEvent& WXUNUSED(event) )
             pdc.DrawRoundedRectangle( 0, 0, size.x, m_TitleHeight, 3 );
 
             pdc.SetFont( *g_pFontTitle );
-            GetGlobalColor( _T("DASHF"), &cl );
+            GetInkColour(&cl);
             pdc.SetTextForeground( cl );
-            pdc.DrawText( m_title, 5, 0 );
+            pdc.DrawText( m_title, Px(5), 0 );
         }
 #endif
     }
@@ -267,7 +346,7 @@ void DashboardInstrument_Single::Draw(wxGCDC* dc)
 {
       wxColour cl;
 #ifdef __WXMSW__
-      wxBitmap tbm( dc->GetSize().x, m_DataHeight, -1 );
+      wxBitmap tbm = TextBitmap(this, dc->GetSize().x, m_DataHeight);
       wxMemoryDC tdc( tbm );
       wxColour c2;
       GetGlobalColor( _T("DASHB"), &c2 );
@@ -275,20 +354,20 @@ void DashboardInstrument_Single::Draw(wxGCDC* dc)
       tdc.Clear();
 
       tdc.SetFont(*g_pFontData );
-      GetGlobalColor( _T("DASHF"), &cl );
+      GetInkColour(&cl);
       tdc.SetTextForeground( cl );
 
-      tdc.DrawText(m_data, 10, 0);
+      tdc.DrawText(m_data, Px(10), 0);
 
       tdc.SelectObject( wxNullBitmap );
 
       dc->DrawBitmap(tbm, 0, m_TitleHeight, false);
 #else
       dc->SetFont(*g_pFontData );
-      GetGlobalColor( _T("DASHF"), &cl );
+      GetInkColour(&cl);
       dc->SetTextForeground( cl );
 
-      dc->DrawText(m_data, 10, m_TitleHeight);
+      dc->DrawText(m_data, Px(10), m_TitleHeight);
 
 #endif
 
@@ -417,9 +496,9 @@ wxSize DashboardInstrument_Position::GetSize( int orient, wxSize hint )
       dc.GetTextExtent(_T("000  00.0000 W"), &w, &m_DataHeight, 0, 0, g_pFontData);
 
       if( orient == wxHORIZONTAL ) {
-          return wxSize( w+10, wxMax(hint.y, m_TitleHeight+m_DataHeight*2) );
+          return wxSize( w+Px(10), wxMax(hint.y, m_TitleHeight+m_DataHeight*2) );
       } else {
-          return wxSize( wxMax(hint.x, w+10), m_TitleHeight+m_DataHeight*2 );
+          return wxSize( wxMax(hint.x, w+Px(10)), m_TitleHeight+m_DataHeight*2 );
       }
 }
 
@@ -428,7 +507,7 @@ void DashboardInstrument_Position::Draw(wxGCDC* dc)
       wxColour cl;
 
 #ifdef __WXMSW__
-      wxBitmap tbm( dc->GetSize().x, m_DataHeight * 2, -1 );
+      wxBitmap tbm = TextBitmap(this, dc->GetSize().x, m_DataHeight * 2);
       wxMemoryDC tdc( tbm );
       wxColour c2;
       GetGlobalColor( _T("DASHB"), &c2 );
@@ -436,22 +515,22 @@ void DashboardInstrument_Position::Draw(wxGCDC* dc)
       tdc.Clear();
 
       tdc.SetFont(*g_pFontData );
-      GetGlobalColor( _T("DASHF"), &cl );
+      GetInkColour(&cl);
       tdc.SetTextForeground( cl );
 
-      tdc.DrawText(m_data1, 10, 0);
-      tdc.DrawText(m_data2, 10, m_DataHeight);
+      tdc.DrawText(m_data1, Px(10), 0);
+      tdc.DrawText(m_data2, Px(10), m_DataHeight);
 
       tdc.SelectObject( wxNullBitmap );
 
       dc->DrawBitmap(tbm, 0, m_TitleHeight, false);
 #else
       dc->SetFont(*g_pFontData );
-      GetGlobalColor( _T("DASHF"), &cl );
+      GetInkColour(&cl);
       dc->SetTextForeground( cl );
 
-      dc->DrawText(m_data1, 10, m_TitleHeight);
-      dc->DrawText(m_data2, 10, m_TitleHeight + m_DataHeight);
+      dc->DrawText(m_data1, Px(10), m_TitleHeight);
+      dc->DrawText(m_data2, Px(10), m_TitleHeight + m_DataHeight);
 #endif
 
 

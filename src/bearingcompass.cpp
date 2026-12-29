@@ -308,7 +308,7 @@ void TacticsInstrument_BearingCompass::DrawWindAngles(wxGCDC* dc)
 		wxPen pen1;
 		pen1.SetStyle(wxPENSTYLE_SOLID);
 		pen1.SetColour(cl);
-		pen1.SetWidth(2);
+		pen1.SetWidth(Px(2));
 		dc->SetPen(pen1);
 		GetGlobalColor(_T("DASH1"), &cl);
 		wxBrush brush1;
@@ -318,7 +318,7 @@ void TacticsInstrument_BearingCompass::DrawWindAngles(wxGCDC* dc)
 
 		dc->SetPen(*wxTRANSPARENT_PEN);
 
-		GetGlobalColor(_T("BLUE3"), &cl);
+		GetGlobalColor(_T("BLUE3"), &cl); cl = OnDash(cl);
 		wxBrush brush;
 		brush.SetStyle(wxBRUSHSTYLE_SOLID);
 		brush.SetColour(cl);
@@ -378,7 +378,7 @@ void TacticsInstrument_BearingCompass::DrawWindAngles(wxGCDC* dc)
 		wxPen pen2;
 		pen2.SetStyle(wxPENSTYLE_SOLID);
 		pen2.SetColour(cl);
-		pen2.SetWidth(1);
+		pen2.SetWidth(Px(1));
 		dc->SetPen(pen2);
 
 		dc->DrawLine(brg[0], brg[1]);
@@ -391,7 +391,7 @@ void TacticsInstrument_BearingCompass::DrawWindAngles(wxGCDC* dc)
 		wxPen pen1;
 		pen1.SetStyle(wxPENSTYLE_SOLID);
 		pen1.SetColour(cl);
-		pen1.SetWidth(2);
+		pen1.SetWidth(Px(2));
 		dc->SetPen(pen1);
 		GetGlobalColor(_T("DASH1"), &cl);
 		wxBrush brush1;
@@ -455,7 +455,7 @@ void TacticsInstrument_BearingCompass::DrawWindAngles(wxGCDC* dc)
 		wxPen pen2;
 		pen2.SetStyle(wxPENSTYLE_SOLID);
 		pen2.SetColour(cl);
-		pen2.SetWidth(1);
+		pen2.SetWidth(Px(1));
 		dc->SetPen(pen2);
 
 		dc->DrawLine(brg[0], brg[1]);
@@ -599,7 +599,7 @@ void TacticsInstrument_BearingCompass::DrawBearing(wxGCDC* dc)
 	wxPen pen2;
 	pen2.SetStyle(wxPENSTYLE_SOLID);
 	pen2.SetColour(cl);
-	pen2.SetWidth(2);
+	pen2.SetWidth(Px(2));
 	dc->SetPen(pen2);
 
 	dc->DrawLine(brg[0],brg[1]);
@@ -612,7 +612,7 @@ void TacticsInstrument_BearingCompass::DrawCurrent(wxGCDC* dc)
 {
 	wxColour cl;
 
-	GetGlobalColor(_T("BLUE2"), &cl);
+	GetGlobalColor(_T("BLUE2"), &cl); cl = OnDash(cl);
 
 	wxBrush currbrush;
 	currbrush.SetColour(wxColour(7, 107, 183, 192));
@@ -665,7 +665,7 @@ void TacticsInstrument_BearingCompass::DrawData(wxGCDC* dc, double value,
 
 	dc->SetFont(*g_pFontLabel);
 	wxColour cl;
-	GetGlobalColor(_T("DASHF"), &cl);
+	GetInkColour(&cl);
 	dc->SetTextForeground(cl);
 
 	wxSize size = GetClientSize();
@@ -702,13 +702,13 @@ void TacticsInstrument_BearingCompass::DrawData(wxGCDC* dc, double value,
 	switch (position)
 	{
 	case DIAL_POSITION_NONE:
-		GetGlobalColor(_T("DASHF"), &c3);
+		GetInkColour(&c3);
 		// This case was already handled before, it's here just
 		// to avoid compiler warning.
 		return;
 	case DIAL_POSITION_INSIDE:
 	{
-		GetGlobalColor(_T("BLUE2"), &c3);
+		GetGlobalColor(_T("BLUE2"), &c3); c3 = OnDash(c3);
 		TextPoint.x = m_cx - (width / 2) - 1;
 		TextPoint.y = (size.y * .75) - height;
 		GetGlobalColor(_T("DASHL"), &cl);
@@ -724,10 +724,10 @@ void TacticsInstrument_BearingCompass::DrawData(wxGCDC* dc, double value,
 	}
 	case DIAL_POSITION_TOPINSIDE:
 	{
-		GetGlobalColor(_T("DASHF"), &c3);
+		GetInkColour(&c3);
 		TextPoint.x = m_cx - (width / 2) - 1;
 		TextPoint.y = m_cy- 0.95*m_radius - height;
-		GetGlobalColor(_T("UBLCK"), &cl);
+		GetGlobalColor(_T("UBLCK"), &cl); cl = OnDash(cl);
 		int penwidth = size.x / 100;
 		wxPen* pen = wxThePenList->FindOrCreatePen(cl, penwidth, wxPENSTYLE_SOLID);
 		dc->SetPen(*pen);
@@ -739,22 +739,22 @@ void TacticsInstrument_BearingCompass::DrawData(wxGCDC* dc, double value,
 		break;
 	}
 	case DIAL_POSITION_TOPLEFT:
-		GetGlobalColor(_T("DASHF"), &c3);
+		GetInkColour(&c3);
 		TextPoint.x = 0;
 		TextPoint.y = m_TitleHeight;
 		break;
 	case DIAL_POSITION_TOPRIGHT:
-		GetGlobalColor(_T("DASHF"), &c3);
+		GetInkColour(&c3);
 		TextPoint.x = size.x - width - 1;
 		TextPoint.y = m_TitleHeight;
 		break;
 	case DIAL_POSITION_BOTTOMLEFT:
-		GetGlobalColor(_T("DASHF"), &c3);
+		GetInkColour(&c3);
 		TextPoint.x = 0;
 		TextPoint.y = size.y - height;
 		break;
 	case DIAL_POSITION_BOTTOMRIGHT:
-		GetGlobalColor(_T("DASHF"), &c3);
+		GetInkColour(&c3);
 		TextPoint.x = size.x - width - 1;
 		TextPoint.y = size.y - height;
 		break;
@@ -772,7 +772,7 @@ void TacticsInstrument_BearingCompass::DrawData(wxGCDC* dc, double value,
 
 #ifdef __WXMSW__
 		if (g_pFontLabel->GetPointSize() <= 12) {
-			wxBitmap tbm(width, height, -1);
+			wxBitmap tbm = TextBitmap(this, width, height);
 			wxMemoryDC tdc(tbm);
 
 			tdc.SetBackground(c2);
@@ -807,7 +807,7 @@ void TacticsInstrument_BearingCompass::DrawLaylines(wxGCDC* dc)
 		wxPen pen1;
 		pen1.SetStyle(wxPENSTYLE_SOLID);
 		pen1.SetColour(cl);
-		pen1.SetWidth(2);
+		pen1.SetWidth(Px(2));
 		dc->SetPen(pen1);
 		GetGlobalColor(_T("DASH1"), &cl);
 		wxBrush brush1;

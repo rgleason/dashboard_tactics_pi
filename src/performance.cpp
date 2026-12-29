@@ -121,7 +121,7 @@ void TacticsInstrument_PerformanceSingle::Draw(wxGCDC* dc)
 {
 	wxColour cl;
 #ifdef __WXMSW__
-	wxBitmap tbm(dc->GetSize().x, m_DataHeight, -1);
+	wxBitmap tbm = TextBitmap(this, dc->GetSize().x, m_DataHeight);
 	wxMemoryDC tdc(tbm);
 	wxColour c2;
 	GetGlobalColor(_T("DASHB"), &c2);
@@ -129,20 +129,20 @@ void TacticsInstrument_PerformanceSingle::Draw(wxGCDC* dc)
 	tdc.Clear();
 
 	tdc.SetFont(*g_pFontData);
-	GetGlobalColor(_T("DASHF"), &cl);
+	GetInkColour(&cl);
 	tdc.SetTextForeground(cl);
 
-	tdc.DrawText(m_data, 10, 0);
+	tdc.DrawText(m_data, Px(10), 0);
 
 	tdc.SelectObject(wxNullBitmap);
 
 	dc->DrawBitmap(tbm, 0, m_TitleHeight, false);
 #else
 	dc->SetFont(*g_pFontData);
-	GetGlobalColor(_T("DASHF"), &cl);
+	GetInkColour(&cl);
 	dc->SetTextForeground(cl);
 
-	dc->DrawText(m_data, 10, m_TitleHeight);
+	dc->DrawText(m_data, Px(10), m_TitleHeight);
 
 #endif
 
@@ -552,7 +552,8 @@ void Polar::loadPolar(wxString FilePath)
         wxString s;
 
         wxString str = in.ReadLine();               // read line by line
-        if (stream.Eof()) break;
+        if (!stream.IsOk() && str.IsEmpty()) break;  // the last line may lack a line break
+        if (wxStringTokenize(str, _T(";,\t ")).IsEmpty()) continue;  // blank line
         if (first)
         {
             WS = wxStringTokenize(str, _T(";,\t "));
@@ -570,7 +571,7 @@ void Polar::loadPolar(wxString FilePath)
                 sep = 1;
                 col = wxAtoi(WS[0]);
 
-                for (i = 1; i < (int)WS.GetCount(); i += 2)
+                for (i = 1; i + 1 < (int)WS.GetCount(); i += 2)
                 {
                     row = wxAtoi(WS[i]);
                     s = WS[i + 1];
@@ -608,7 +609,7 @@ void Polar::loadPolar(wxString FilePath)
             else if (row == -1)
                 row++;
             row = wxAtoi(WSS[0]);
-            for (i = 1; i < (int)WSS.GetCount(); i++)
+            for (i = 1; i < (int)wxMin(WS.GetCount(), WSS.GetCount()); i++)
             {
                 s = WSS[i];
                 if (col > WINDSPEED - 1) break;
@@ -628,7 +629,7 @@ void Polar::loadPolar(wxString FilePath)
             //col = (x + 1) / 2 - 1;
             col = wxAtoi(WS[0]);
 
-            for (i = 1; i < (int)WS.GetCount(); i += 2)
+            for (i = 1; i + 1 < (int)WS.GetCount(); i += 2)
             {
                 //x = wxAtoi(WS[i]);
                 //row = (x + 2) / 5 - 1;
@@ -1373,11 +1374,12 @@ wxSize TacticsInstrument_PolarPerformance::GetSize(int orient, wxSize hint)
   wxClientDC dc(this);
   int w;
   dc.GetTextExtent(m_title, &w, &m_TitleHeight, 0, 0, g_pFontTitle);
+  m_TopLineHeight = Px(35);
   if (orient == wxHORIZONTAL) {
-    return wxSize(DefaultWidth, wxMax(m_TitleHeight + 140, hint.y));
+    return wxSize(DefaultWidth, wxMax(m_TitleHeight+Px(140), hint.y));
   }
   else {
-    return wxSize(wxMax(hint.x, DefaultWidth), wxMax(m_TitleHeight + 140, hint.y));
+    return wxSize(wxMax(hint.x, DefaultWidth), wxMax(m_TitleHeight+Px(140), hint.y));
   }
 }
 void TacticsInstrument_PolarPerformance::SetData(
@@ -1514,7 +1516,7 @@ void  TacticsInstrument_PolarPerformance::DrawBoatSpeedScale(wxGCDC* dc)
   int tmpval = (int)(m_MaxBoatSpd + 2) % 2;
   m_MaxBoatSpdScale = (int)(m_MaxBoatSpd + 2 - tmpval);
 
-  cl = wxColour(204, 41, 41, 255); //red, opague
+  cl = OnDash(wxColour(204, 41, 41, 255)); //red, opague
 
   dc->SetTextForeground(cl);
   dc->SetFont(*g_pFontSmall);
@@ -1557,7 +1559,7 @@ void  TacticsInstrument_PolarPerformance::DrawPercentSpeedScale(wxGCDC* dc)
   wxColour cl;
   int width, height;
 
-  cl = wxColour(61, 61, 204, 255);
+  cl = OnDash(wxColour(61, 61, 204, 255));
   dc->SetTextForeground(cl);
   dc->SetFont(*g_pFontSmall);
   int tmpval = (int)(m_MaxPercent + 20) % 20;
@@ -1594,7 +1596,7 @@ void  TacticsInstrument_PolarPerformance::DrawPercentSpeedScale(wxGCDC* dc)
   m_LeftLegend += 4;
 
   for (int i = 0; i < num_of_scales; i++){
-    dc->DrawText(label[i], 4, (int)(m_TopLineHeight + m_DrawAreaRect.height - (m_DrawAreaRect.height* i *  1. / (num_of_scales - 1)) - height / 2));
+    dc->DrawText(label[i], Px(4), (int)(m_TopLineHeight + m_DrawAreaRect.height - (m_DrawAreaRect.height* i *  1. / (num_of_scales - 1)) - height / 2));
   }
 }
 
@@ -1615,7 +1617,7 @@ void TacticsInstrument_PolarPerformance::DrawBackground(wxGCDC* dc)
   //---------------------------------------------------------------------------------
   // horizontal lines
   //---------------------------------------------------------------------------------
-  GetGlobalColor(_T("UBLCK"), &cl);
+  GetGlobalColor(_T("UBLCK"), &cl); cl = OnDash(cl);
   pen.SetColour(cl);
   dc->SetPen(pen);
    for (int i = 0; i < num_of_scales; i++)
@@ -1641,7 +1643,7 @@ void TacticsInstrument_PolarPerformance::DrawForeground(wxGCDC* dc)
   // boat speed
   //---------------------------------------------------------------------------------
   dc->SetFont(*g_pFontData);
-  col = wxColour(204, 41, 41, 255); //red, opaque
+  col = OnDash(wxColour(204, 41, 41, 255)); //red, opaque
   dc->SetTextForeground(col);
   if (!m_IsRunning)
     BoatSpeed = _T("STW ---");
@@ -1655,8 +1657,8 @@ void TacticsInstrument_PolarPerformance::DrawForeground(wxGCDC* dc)
   // live boat speed data
   //---------------------------------------------------------------------------------
   pen.SetStyle(wxPENSTYLE_SOLID);
-  pen.SetColour(wxColour(204, 41, 41, 96)); //red, transparent
-  pen.SetWidth(1);
+  pen.SetColour(OnDash(wxColour(204, 41, 41, 96))); //red, transparent
+  pen.SetWidth(Px(1));
   dc->SetPen(pen);
   ratioH = (double)m_DrawAreaRect.height / m_MaxBoatSpdScale;
   m_DrawAreaRect.SetWidth(m_WindowRect.width - 6 - m_LeftLegend - m_RightLegend);
@@ -1680,8 +1682,8 @@ void TacticsInstrument_PolarPerformance::DrawForeground(wxGCDC* dc)
   //exponential smoothing of boat speed
   //---------------------------------------------------------------------------------
   pen.SetStyle(wxPENSTYLE_SOLID);
-  pen.SetColour(wxColour(204, 41, 41, 255));
-  pen.SetWidth(2);
+  pen.SetColour(OnDash(wxColour(204, 41, 41, 255)));
+  pen.SetWidth(Px(2));
   dc->SetPen(pen);
   pointAngle_old.x = 3 + m_LeftLegend;
   pointAngle_old.y = m_TopLineHeight + m_DrawAreaRect.height - (m_ExpSmoothArrayBoatSpd[0] - m_MinBoatSpd) * ratioH;
@@ -1697,7 +1699,7 @@ void TacticsInstrument_PolarPerformance::DrawForeground(wxGCDC* dc)
   //---------------------------------------------------------------------------------
   // boat speed in percent polar
   //---------------------------------------------------------------------------------
-  col = wxColour(61, 61, 204, 255); //blue, opaque
+  col = OnDash(wxColour(61, 61, 204, 255)); //blue, opaque
   dc->SetFont(*g_pFontData);
   dc->SetTextForeground(col);
   PercentSpeed = wxString::Format(_T("Polar Perf. %3.2f %s "), m_PolarSpeedPercent, m_PercentUnit);
@@ -1728,8 +1730,8 @@ void TacticsInstrument_PolarPerformance::DrawForeground(wxGCDC* dc)
   perfend += degw;
 
   pen.SetStyle(wxPENSTYLE_SOLID);
-  pen.SetColour(wxColour(61, 61, 204, 96)); //blue, transparent
-  pen.SetWidth(1);
+  pen.SetColour(OnDash(wxColour(61, 61, 204, 96))); //blue, transparent
+  pen.SetWidth(Px(1));
   dc->SetPen(pen);
   ratioH = (double)m_DrawAreaRect.height / m_MaxPercentScale;
   m_DrawAreaRect.SetWidth(m_WindowRect.width - 6 - m_LeftLegend - m_RightLegend);
@@ -1754,8 +1756,8 @@ void TacticsInstrument_PolarPerformance::DrawForeground(wxGCDC* dc)
   //exponential smoothing of percentage
   //---------------------------------------------------------------------------------
   pen.SetStyle(wxPENSTYLE_SOLID);
-  pen.SetColour(wxColour(61, 61, 204, 255)); //blue, opaque
-  pen.SetWidth(2);
+  pen.SetColour(OnDash(wxColour(61, 61, 204, 255))); //blue, opaque
+  pen.SetWidth(Px(2));
   dc->SetPen(pen);
   pointSpeed_old.x = m_LeftLegend + 3;
   pointSpeed_old.y = m_TopLineHeight + m_DrawAreaRect.height - m_ExpSmoothArrayPercentSpd[0] * ratioH;
@@ -1771,7 +1773,7 @@ void TacticsInstrument_PolarPerformance::DrawForeground(wxGCDC* dc)
 // Add avg.TWA in headline, in the middle of the free space btw. polarPerf. and STW
 //---------------------------------------------------------------------------------
   dc->SetFont(*g_pFontData);
-  col = wxColour(0, 0, 0, 255); //black, opaque
+  col = OnDash(wxColour(0, 0, 0, 255)); //black, opaque
   dc->SetTextForeground(col);
   if (!m_IsRunning)
     TWAString = wxString::Format(_T("%sTWA ---"), s_Avg);
@@ -1784,7 +1786,7 @@ void TacticsInstrument_PolarPerformance::DrawForeground(wxGCDC* dc)
   //---------------------------------------------------------------------------------
   //draw vertical timelines every 5 minutes
   //---------------------------------------------------------------------------------
-  GetGlobalColor(_T("UBLCK"), &col);
+  GetGlobalColor(_T("UBLCK"), &col); col = OnDash(col);
   pen.SetColour(col);
   pen.SetStyle(wxPENSTYLE_DOT);
   dc->SetPen(pen);

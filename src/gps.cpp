@@ -66,13 +66,15 @@ wxSize DashboardInstrument_GPS::GetSize( int orient, wxSize hint )
       wxClientDC dc(this);
       int w;
       dc.GetTextExtent(m_title, &w, &m_TitleHeight, 0, 0, g_pFontTitle);
+      m_cy = Px(57);
+      m_radius = Px(35);
       if( orient == wxHORIZONTAL ) {
           m_cx = DefaultWidth/2;
-          return wxSize( DefaultWidth, wxMax(hint.y, m_TitleHeight+140) );
+          return wxSize( DefaultWidth, wxMax(hint.y, m_TitleHeight+Px(140)) );
       } else {
           w = wxMax(hint.x, DefaultWidth);
           m_cx = w/2;
-          return wxSize( w, m_TitleHeight+140 );
+          return wxSize( w, m_TitleHeight+Px(140) );
       }
 }
 
@@ -117,50 +119,49 @@ void DashboardInstrument_GPS::DrawFrame(wxGCDC* dc)
       wxPen pen;
       pen.SetStyle(wxPENSTYLE_SOLID);
       wxColour cf;
-      GetGlobalColor(_T("DASHF"), &cf);
+      GetInkColour(&cf);
       pen.SetColour(cf);
-      pen.SetWidth(1);
+      pen.SetWidth(Px(1));
       dc->SetPen(pen);
 
       dc->DrawCircle(m_cx, m_cy, m_radius);
 
       dc->SetFont(*g_pFontSmall);
 
-      wxScreenDC sdc;
       int height, width;
-      sdc.GetTextExtent(_T("W"), &width, &height, NULL, NULL, g_pFontSmall);
+      dc->GetTextExtent(_T("W"), &width, &height, NULL, NULL, g_pFontSmall);
 
-      wxBitmap tbm( width, height, -1 );
+      wxBitmap tbm = TextBitmap(this, width, height);
       wxMemoryDC tdc( tbm );
       tdc.SetBackground( cb );
-      tdc.SetTextForeground( cl );
+      tdc.SetTextForeground( cf );
       tdc.SetTextBackground(cb);
       tdc.SetBackgroundMode(wxSOLID);
       tdc.SetFont(*g_pFontSmall );
 
         tdc.Clear();
         tdc.DrawText(_("N"), 0,0);
-        dc->Blit(m_cx-3, m_cy-m_radius-6, width, height, &tdc, 0, 0);
+        dc->Blit(m_cx-width/2, m_cy-m_radius-height/2, width, height, &tdc, 0, 0);
 
         tdc.Clear();
         tdc.DrawText(_("E"), 0,0);
-        dc->Blit(m_cx+m_radius-4, m_cy-5, width, height, &tdc, 0, 0);
+        dc->Blit(m_cx+m_radius-width/2, m_cy-height/2, width, height, &tdc, 0, 0);
 
         tdc.Clear();
         tdc.DrawText(_("S"), 0,0);
-        dc->Blit(m_cx-3, m_cy+m_radius-6, width, height, &tdc, 0, 0);
+        dc->Blit(m_cx-width/2, m_cy+m_radius-height/2, width, height, &tdc, 0, 0);
 
         tdc.Clear();
         tdc.DrawText(_("W"), 0,0);
-        dc->Blit(m_cx-m_radius-4, m_cy-5, width, height, &tdc, 0, 0);
+        dc->Blit(m_cx-m_radius-width/2, m_cy-height/2, width, height, &tdc, 0, 0);
 
       tdc.SelectObject( wxNullBitmap );
 
 
       dc->SetBackgroundMode(wxTRANSPARENT);
 
-      dc->DrawLine(3, 100, size.x-3, 100);
-      dc->DrawLine(3, 140, size.x-3, 140);
+      dc->DrawLine(3, Px(100), size.x-3, Px(100));
+      dc->DrawLine(3, Px(140), size.x-3, Px(140));
 
       pen.SetStyle(wxPENSTYLE_DOT);
       dc->SetPen(pen);
@@ -172,21 +173,20 @@ void DashboardInstrument_GPS::DrawFrame(wxGCDC* dc)
       pen.SetStyle(wxPENSTYLE_SHORT_DASH);
       dc->SetPen(pen);
 #endif
-      dc->DrawLine(3, 110, size.x-3, 110);
-      dc->DrawLine(3, 120, size.x-3, 120);
-      dc->DrawLine(3, 130, size.x-3, 130);
+      dc->DrawLine(3, Px(110), size.x-3, Px(110));
+      dc->DrawLine(3, Px(120), size.x-3, Px(120));
+      dc->DrawLine(3, Px(130), size.x-3, Px(130));
 }
 
 void DashboardInstrument_GPS::DrawBackground(wxGCDC* dc)
 {
       // Draw SatID
 
-      wxScreenDC sdc;
       int height, width;
-      sdc.GetTextExtent(_T("W"), &width, &height, NULL, NULL, g_pFontSmall);
+      dc->GetTextExtent(_T("W"), &width, &height, NULL, NULL, g_pFontSmall);
 
       wxColour cl;
-      wxBitmap tbm( dc->GetSize().x, height, -1 );
+      wxBitmap tbm = TextBitmap(this, dc->GetSize().x, height);
       wxMemoryDC tdc( tbm );
       wxColour c2;
       GetGlobalColor( _T("DASHB"), &c2 );
@@ -194,17 +194,17 @@ void DashboardInstrument_GPS::DrawBackground(wxGCDC* dc)
       tdc.Clear();
 
       tdc.SetFont(*g_pFontSmall );
-      GetGlobalColor( _T("DASHF"), &cl );
+      GetInkColour(&cl);
       tdc.SetTextForeground( cl );
 
       for (int idx = 0; idx < 12; idx++)
       {
             if (m_SatInfo[idx].SatNumber)
-                  tdc.DrawText(wxString::Format(_T("%02d"), m_SatInfo[idx].SatNumber), idx*16+5, 0);
+                  tdc.DrawText(wxString::Format(_T("%02d"), m_SatInfo[idx].SatNumber), Px(idx*16+5), 0);
       }
 
       tdc.SelectObject( wxNullBitmap );
-      dc->DrawBitmap(tbm, 0, 142, false);
+      dc->DrawBitmap(tbm, 0, Px(142), false);
 
 }
 
@@ -218,7 +218,7 @@ void DashboardInstrument_GPS::DrawForeground( wxGCDC* dc )
     dc->SetTextBackground( cl );
 
     wxColor cf;
-    GetGlobalColor( _T("DASHF"), &cf );
+    GetInkColour(&cf);
     dc->SetTextForeground( cf );
     dc->SetBackgroundMode( wxSOLID );
 
@@ -227,8 +227,8 @@ void DashboardInstrument_GPS::DrawForeground( wxGCDC* dc )
 
     for( int idx = 0; idx < 12; idx++ ) {
         if( m_SatInfo[idx].SignalToNoiseRatio ) {
-            int h = m_SatInfo[idx].SignalToNoiseRatio * 0.4;
-            dc->DrawRectangle( idx * 16 + 5, 140 - h, 13, h );
+            int h = Px(m_SatInfo[idx].SignalToNoiseRatio * 0.4);
+            dc->DrawRectangle( Px(idx * 16 + 5), Px(140) - h, Px(13), h );
         }
     }
 
@@ -237,10 +237,9 @@ void DashboardInstrument_GPS::DrawForeground( wxGCDC* dc )
         if( m_SatInfo[idx].SignalToNoiseRatio ) {
             label.Printf( _T("%02d"), m_SatInfo[idx].SatNumber );
             int width, height;
-            wxScreenDC sdc;
-            sdc.GetTextExtent( label, &width, &height, 0, 0, g_pFontSmall );
+            dc->GetTextExtent( label, &width, &height, 0, 0, g_pFontSmall );
 
-            wxBitmap tbm( width, height, -1 );
+            wxBitmap tbm = TextBitmap(this, width, height);
             wxMemoryDC tdc( tbm );
             tdc.SetBackground( cb );
             tdc.Clear();

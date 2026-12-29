@@ -3961,6 +3961,7 @@ wxSize DashboardWindow::GetInstrumentArea() const
 void DashboardWindow::OnSize( wxSizeEvent& event )
 {
     event.Skip();
+    UseScale scale( this );
     for( unsigned int i=0; i<m_ArrayOfInstrument.size(); i++ ) {
         DashboardInstrument* inst = m_ArrayOfInstrument.Item(i)->m_pInstrument;
         inst->SetMinSize( inst->GetSize( itemBoxSizer->GetOrientation(), GetInstrumentArea() ) );
@@ -4160,6 +4161,7 @@ void DashboardWindow::SetInstrumentList( wxArrayInt list )
 
        */
 
+    UseScale scale( this );
     m_ArrayOfInstrument.Clear();
 
     itemBoxSizer->Clear( true );
@@ -4658,7 +4660,7 @@ void DashboardWindow::SetInstrumentList( wxArrayInt list )
             Layout();
 #endif // _TACTICSPI_H_
             if( itemBoxSizer->GetOrientation() == wxHORIZONTAL ) {
-                itemBoxSizer->AddSpacer( 5 );
+                itemBoxSizer->AddSpacer( Px( 5 ) );
 #ifdef _TACTICSPI_H_
                 GetSizer()->SetSizeHints( this );
                 Layout();

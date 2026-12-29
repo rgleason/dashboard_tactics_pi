@@ -51,7 +51,33 @@
 #include <wx/dcgraph.h>         // supplemental, for Mac
 
 const wxString DEGREE_SIGN = wxString::Format(_T("%c"), 0x00B0); // This is the degree sign in UTF8. It should be correctly handled on both Win & Unix
-#define DefaultWidth 150
+
+// Sizes are for a desktop screen with 96 dots per inch. While an instrument is
+// measured or drawn, this is how much larger it must be. See UseScale.
+extern double g_dInstrumentScale;
+inline int Px(int size) { return size <= 0 ? size : wxMax(1, wxRound(size * g_dInstrumentScale)); }
+#define DefaultWidth Px(150)
+
+// Uses the scale of the window's screen until it goes out of scope
+class UseScale {
+public:
+      explicit UseScale(const wxWindow *window);
+      ~UseScale();
+private:
+      double m_before;
+};
+
+// A bitmap to draw a text in, for this window. On Windows a plain bitmap counts as
+// one for a screen without scaling, and fonts would get too small in it.
+wxBitmap TextBitmap(const wxWindow *window, int width, int height);
+
+// Colour of the texts and lines: black by day, and a light grey at dusk and night,
+// as OpenCPN's colours are hard to read
+void GetInkColour(wxColour *colour);
+
+// For colours that are not OpenCPN's: the same by day. At dusk and night nearer
+// to the colour of the instrument text, as far as needed to be seen.
+wxColour OnDash(const wxColour& colour);
 
 extern wxFont *g_pFontTitle;
 extern wxFont *g_pFontData;

@@ -62,9 +62,9 @@ wxSize DashboardInstrument_Depth::GetSize( int orient, wxSize hint )
     int w;
     dc.GetTextExtent(m_title, &w, &m_TitleHeight, 0, 0, g_pFontTitle);
     if( orient == wxHORIZONTAL ) {
-        return wxSize( DefaultWidth, wxMax(m_TitleHeight+140, hint.y) );
+        return wxSize( DefaultWidth, wxMax(m_TitleHeight+Px(140), hint.y) );
     } else {
-        return wxSize( wxMax(hint.x, DefaultWidth), m_TitleHeight+140 );
+        return wxSize( wxMax(hint.x, DefaultWidth), m_TitleHeight+Px(140) );
     }
 }
 
@@ -123,30 +123,30 @@ void DashboardInstrument_Depth::DrawBackground(wxGCDC* dc)
     wxSize size = GetClientSize();
     wxColour cl;
 
-    GetGlobalColor(_T("DASHL"), &cl);
+    GetInkColour(&cl);
     dc->SetTextForeground(cl);
 
     wxPen pen;
     pen.SetStyle(wxPENSTYLE_SOLID);
-    GetGlobalColor(_T("DASHF"), &cl);
+    GetInkColour(&cl);
     pen.SetColour(cl);
-    pen.SetWidth(1);
+    pen.SetWidth(Px(1));
     dc->SetPen(pen);
 
-    dc->DrawLine(3, 50, size.x-3, 50);
-    dc->DrawLine(3, 140, size.x-3, 140);
+    dc->DrawLine(3, Px(50), size.x-3, Px(50));
+    dc->DrawLine(3, Px(140), size.x-3, Px(140));
 
 #ifdef __WXMSW__      
     pen.SetStyle(wxPENSTYLE_SHORT_DASH);
 #else
     pen.SetStyle(wxPENSTYLE_DOT);
-    pen.SetWidth(1);
+    pen.SetWidth(Px(1));
 #endif      
       
     dc->SetPen(pen);
-    dc->DrawLine(3, 65, size.x-3, 65);
-    dc->DrawLine(3, 90, size.x-3, 90);
-    dc->DrawLine(3, 115, size.x-3, 115);
+    dc->DrawLine(3, Px(65), size.x-3, Px(65));
+    dc->DrawLine(3, Px(90), size.x-3, Px(90));
+    dc->DrawLine(3, Px(115), size.x-3, Px(115));
 
     dc->SetFont(*g_pFontSmall);
 
@@ -163,7 +163,7 @@ void DashboardInstrument_Depth::DrawBackground(wxGCDC* dc)
     label.Printf(_T("%.0f ")+m_DepthUnit, 0.0);
     int width, height;
     dc->GetTextExtent(label, &width, &height, 0, 0, g_pFontSmall);
-    dc->DrawText(label, size.x-width-1, 40-height);
+    dc->DrawText(label, size.x-width-1, Px(40)-height);
 
     label.Printf(_T("%.0f ")+m_DepthUnit, m_MaxDepth);
     dc->GetTextExtent(label, &width, &height, 0, 0, g_pFontSmall);
@@ -182,27 +182,27 @@ void DashboardInstrument_Depth::DrawForeground(wxGCDC* dc)
     dc->SetBrush(brush);
     dc->SetPen(*wxTRANSPARENT_PEN);
 
-    double ratioH = 100.0 / m_MaxDepth; // 140-40=100
+    double ratioH = (Px(140) - Px(40)) / m_MaxDepth; // 140-40=100
     double ratioW = double(size.x-6) / (DEPTH_RECORD_COUNT-1);
     wxPoint points[DEPTH_RECORD_COUNT+2];
     for (int idx = 0; idx < DEPTH_RECORD_COUNT; idx++)
     {
         points[idx].x = idx * ratioW + 3;
         if (m_ArrayDepth[idx])
-            points[idx].y = 40 + m_ArrayDepth[idx] * ratioH;
+            points[idx].y = Px(40) + m_ArrayDepth[idx] * ratioH;
         else
-            points[idx].y = 140;
+            points[idx].y = Px(140);
     }
     points[DEPTH_RECORD_COUNT].x = size.x-3;
-    points[DEPTH_RECORD_COUNT].y = 140;
+    points[DEPTH_RECORD_COUNT].y = Px(140);
     points[DEPTH_RECORD_COUNT+1].x = 3;
-    points[DEPTH_RECORD_COUNT+1].y = 140;
+    points[DEPTH_RECORD_COUNT+1].y = Px(140);
     dc->DrawPolygon(DEPTH_RECORD_COUNT+2, points);
       
-    GetGlobalColor(_T("DASHF"), &cl);
+    GetInkColour(&cl);
     dc->SetTextForeground( cl );
     dc->SetFont(*g_pFontData);
-    dc->DrawText(wxString::Format(_T("%.1f "), m_Depth)+m_DepthUnit, 10, m_TitleHeight);
+    dc->DrawText(wxString::Format(_T("%.1f "), m_Depth)+m_DepthUnit, Px(10), m_TitleHeight);
 
     dc->SetFont(*g_pFontLabel);
     int width, height;

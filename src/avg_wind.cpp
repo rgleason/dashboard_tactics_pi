@@ -232,11 +232,12 @@ wxSize TacticsInstrument_AvgWindDir::GetSize(int orient, wxSize hint)
   wxClientDC dc(this);
   int w;
   dc.GetTextExtent(m_title, &w, &m_TitleHeight, 0, 0, g_pFontTitle);
+  m_TopLineHeight = Px(30);
   if (orient == wxHORIZONTAL) {
-    return wxSize(DefaultWidth, wxMax(m_TitleHeight + 140, hint.y));
+    return wxSize(DefaultWidth, wxMax(m_TitleHeight+Px(140), hint.y));
   }
   else {
-    return wxSize(wxMax(hint.x, DefaultWidth), wxMax(m_TitleHeight + 140, hint.y));
+    return wxSize(wxMax(hint.x, DefaultWidth), wxMax(m_TitleHeight+Px(140), hint.y));
   }
 }
 void TacticsInstrument_AvgWindDir::SetData(
@@ -259,7 +260,7 @@ void TacticsInstrument_AvgWindDir::Draw(wxGCDC* dc)
   wxSize size = GetClientSize();
   m_cx = size.x / 2;
 
-  m_AvgTimeSlider->SetSize(10, 0, size.x-20,5);
+  m_AvgTimeSlider->SetSize(Px(10), 0, size.x - Px(20), Px(5));
   int w,h;
   m_AvgTimeSlider->GetSize(&w, &m_SliderHeight);
   m_height = size.y;
@@ -285,13 +286,13 @@ void TacticsInstrument_AvgWindDir::DrawBackground(wxGCDC* dc)
   //---------------------------------------------------------------------------------
   // horizontal lines
   //---------------------------------------------------------------------------------
-  GetGlobalColor(_T("UBLCK"), &cl);
+  GetGlobalColor(_T("UBLCK"), &cl); cl = OnDash(cl);
   pen.SetColour(cl);
   pen.SetStyle(wxPENSTYLE_SOLID);
   dc->SetPen(pen);
   int width, height;
   int time = m_AvgTime / 60;
-  cl = wxColour(0, 0, 0, 255); //black, solid
+  cl = OnDash(wxColour(0, 0, 0, 255)); //black, solid
 
   dc->SetTextForeground(cl);
   dc->SetFont(*g_pFontSmall);
@@ -343,7 +344,7 @@ void TacticsInstrument_AvgWindDir::DrawForeground(wxGCDC* dc)
   // average wind direction
   //---------------------------------------------------------------------------------
   dc->SetFont(*g_pFontData);
-  col = wxColour(255, 0, 0, 255); //red, solid
+  col = OnDash(wxColour(255, 0, 0, 255)); //red, solid
   dc->SetTextForeground(col);
   if (!m_IsRunning || std::isnan(m_WindDir))
     avgWindAngle = _T("---");
@@ -372,7 +373,7 @@ void TacticsInstrument_AvgWindDir::DrawForeground(wxGCDC* dc)
   wxPoint points, pointAngle_old;
   pointAngle_old.x = m_width / 2. + AverageWind->GetsignedWindDirArray(0) * m_ratioW + m_Legend + 1;
   pointAngle_old.y = m_TopLineHeight + m_SliderHeight + 1;
-  pen.SetColour(wxColour(0, 0, 255,60)); //blue, opague
+  pen.SetColour(OnDash(wxColour(0, 0, 255,60))); //blue, opague
   dc->SetPen(pen);
   int samples = m_SampleCount < m_AvgTime ? m_SampleCount : m_AvgTime;
 
@@ -388,8 +389,8 @@ void TacticsInstrument_AvgWindDir::DrawForeground(wxGCDC* dc)
   //printing the exponential smoothed direction
   //---------------------------------------------------------------------------------
   pen.SetStyle(wxPENSTYLE_SOLID);
-  pen.SetColour(wxColour(0, 0, 255, 128));
-  pen.SetWidth(2);
+  pen.SetColour(OnDash(wxColour(0, 0, 255, 128)));
+  pen.SetWidth(Px(2));
   dc->SetPen(pen);
   wxBrush greenbrush, redbrush;
   greenbrush.SetStyle(wxBRUSHSTYLE_SOLID);
@@ -442,11 +443,11 @@ void TacticsInstrument_AvgWindDir::DrawForeground(wxGCDC* dc)
     maxAngle = wxString::Format(_T("%3.0f"), rightAngle) + DEGREE_SIGN;
   }
   dc->GetTextExtent(minAngle, &degw, &degh, 0, 0, g_pFontData);
-  col = wxColour(wxColour(204, 41, 41, 128)); //red, opaque
+  col = OnDash(wxColour(204, 41, 41, 128)); //red, opaque
   dc->SetTextForeground(col);
   dc->DrawText(minAngle, m_Legend + 1, m_TopLineHeight + m_SliderHeight - degh);
   dc->GetTextExtent(maxAngle, &degw, &degh, 0, 0, g_pFontData);
-  col = wxColour(wxColour(0, 200, 0, 192)); //green, opaque
+  col = OnDash(wxColour(0, 200, 0, 192)); //green, opaque
   dc->SetTextForeground(col);
   dc->DrawText(maxAngle, m_width - degw + m_Legend +1, m_TopLineHeight + m_SliderHeight - degh);
 }

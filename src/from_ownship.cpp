@@ -73,11 +73,11 @@ void DashboardInstrument_FromOwnship::Draw(wxGCDC* dc)
 
     dc->SetFont(*g_pFontData);
     //dc.SetTextForeground(pFontMgr->GetFontColor(_T("Dashboard Data")));
-    GetGlobalColor(_T("DASHF"), &cl);
+    GetInkColour(&cl);
     dc->SetTextForeground(cl);
 
-    dc->DrawText(m_data1, 10, m_TitleHeight);
-    dc->DrawText(m_data2, 10, m_TitleHeight + m_DataHeight);
+    dc->DrawText(m_data1, Px(10), m_TitleHeight);
+    dc->DrawText(m_data2, Px(10), m_TitleHeight + m_DataHeight);
 }
 
 void DashboardInstrument_FromOwnship::SetData(
@@ -143,9 +143,9 @@ wxSize DashboardInstrument_FromOwnship::GetSize( int orient, wxSize hint )
       dc.GetTextExtent(_T("000.00 NMi"), &w, &m_DataHeight, 0, 0, g_pFontData);
 
       if( orient == wxHORIZONTAL ) {
-          return wxSize( w+10, wxMax(hint.y, m_TitleHeight+m_DataHeight*2) );
+          return wxSize( w+Px(10), wxMax(hint.y, m_TitleHeight+m_DataHeight*2) );
       } else {
-          return wxSize( wxMax(hint.x, w+10), m_TitleHeight+m_DataHeight*2 );
+          return wxSize( wxMax(hint.x, w+Px(10)), m_TitleHeight+m_DataHeight*2 );
       }
       
 }

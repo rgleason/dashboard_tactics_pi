@@ -296,7 +296,7 @@ void TacticsInstrument_PolarCompass::DrawBoat(wxGCDC* dc, int cx, int cy, int ra
   // Now draw the boat
   wxColour cl;
   GetGlobalColor(_T("DASH2"), &cl);
-  wxPen* pen = wxThePenList->FindOrCreatePen(cl, 1, wxPENSTYLE_SOLID);
+  wxPen* pen = wxThePenList->FindOrCreatePen(cl, Px(1), wxPENSTYLE_SOLID);
   dc->SetPen(*pen);
   GetGlobalColor(_T("DASH1"), &cl);
   dc->SetBrush(cl);
@@ -334,7 +334,7 @@ void TacticsInstrument_PolarCompass::DrawBoat(wxGCDC* dc, int cx, int cy, int ra
   wxPoint  hdg;
   hdg.x = cx;
   hdg.y = cy - radius;
-  pen->SetWidth(2);
+  pen->SetWidth(Px(2));
   dc->SetPen(*pen);
   dc->DrawLine(points[0], hdg);
 }
@@ -349,7 +349,7 @@ void TacticsInstrument_PolarCompass::DrawWindAngles(wxGCDC* dc)
 	if (!std::isnan(m_TWA)) {
 		wxColour cl;
 
-		GetGlobalColor(_T("BLUE3"), &cl);
+		GetGlobalColor(_T("BLUE3"), &cl); cl = OnDash(cl);
 		wxBrush brush;
 		brush.SetStyle(wxBRUSHSTYLE_TRANSPARENT);
 		brush.SetColour(cl);
@@ -388,7 +388,7 @@ void TacticsInstrument_PolarCompass::DrawWindAngles(wxGCDC* dc)
 		wxPen pen2;
         pen2.SetStyle(wxPENSTYLE_DOT);
 		pen2.SetColour(cl);
-		pen2.SetWidth(1);
+		pen2.SetWidth(Px(1));
 		dc->SetPen(pen2);
 
 		dc->DrawLine(brg[0], brg[1]);
@@ -553,7 +553,7 @@ void TacticsInstrument_PolarCompass::DrawBearing(wxGCDC* dc)
 	wxPen pen2;
 	pen2.SetStyle(wxPENSTYLE_SOLID);
 	pen2.SetColour(cl);
-	pen2.SetWidth(2);
+	pen2.SetWidth(Px(2));
 	dc->SetPen(pen2);
 
 	dc->DrawLine(brg[0],brg[1]);
@@ -570,11 +570,11 @@ void TacticsInstrument_PolarCompass::DrawPolar(wxGCDC*dc)
     
     if (!std::isnan(m_TWS) && !std::isnan(m_TWD)) {
         wxColour cl;
-        GetGlobalColor(_T("UBLCK"), &cl);
+        GetGlobalColor(_T("UBLCK"), &cl); cl = OnDash(cl);
         wxPen pen1;
         pen1.SetStyle(wxPENSTYLE_SOLID);
         pen1.SetColour(cl);
-        pen1.SetWidth(1);
+        pen1.SetWidth(Px(1));
         dc->SetPen(pen1);
         double polval[POLSTEPS];
         double max = 0;
@@ -611,7 +611,7 @@ void TacticsInstrument_PolarCompass::DrawData(wxGCDC* dc, double value,
 
 	dc->SetFont(*g_pFontLabel);
 	wxColour cl;
-	GetGlobalColor(_T("DASHF"), &cl);
+	GetInkColour(&cl);
 	dc->SetTextForeground(cl);
 
 	wxSize size = GetClientSize();
@@ -648,17 +648,17 @@ void TacticsInstrument_PolarCompass::DrawData(wxGCDC* dc, double value,
 	switch (position)
 	{
 	case DIAL_POSITION_NONE:
-		GetGlobalColor(_T("DASHF"), &c3);
+		GetInkColour(&c3);
 		// This case was already handled before, it's here just
 		// to avoid compiler warning.
 		return;
 	case DIAL_POSITION_INSIDE:
 	{
-		GetGlobalColor(_T("BLUE2"), &c3);
+		GetGlobalColor(_T("BLUE2"), &c3); c3 = OnDash(c3);
 		TextPoint.x = m_cx - (width / 2) - 1;
 		TextPoint.y = (size.y * .75) - height;
 		GetGlobalColor(_T("DASHL"), &cl);
-        int penwidth = 1;//size.x / 100;
+        int penwidth = Px(1);//size.x / 100;
 		wxPen* pen = wxThePenList->FindOrCreatePen(cl, penwidth, wxPENSTYLE_SOLID);
 		dc->SetPen(*pen);
 		GetGlobalColor(_T("DASHB"), &cl);
@@ -670,10 +670,10 @@ void TacticsInstrument_PolarCompass::DrawData(wxGCDC* dc, double value,
 	}
 	case DIAL_POSITION_TOPINSIDE:
 	{
-		GetGlobalColor(_T("DASHF"), &c3);
+		GetInkColour(&c3);
 		TextPoint.x = m_cx - (width / 2) - 1;
 		TextPoint.y = m_cy- 0.95*m_radius - height;
-		GetGlobalColor(_T("UBLCK"), &cl);
+		GetGlobalColor(_T("UBLCK"), &cl); cl = OnDash(cl);
 		int penwidth = size.x / 100;
 		wxPen* pen = wxThePenList->FindOrCreatePen(cl, penwidth, wxPENSTYLE_SOLID);
 		dc->SetPen(*pen);
@@ -685,22 +685,22 @@ void TacticsInstrument_PolarCompass::DrawData(wxGCDC* dc, double value,
 		break;
 	}
 	case DIAL_POSITION_TOPLEFT:
-		GetGlobalColor(_T("DASHF"), &c3);
+		GetInkColour(&c3);
 		TextPoint.x = 0;
 		TextPoint.y = m_TitleHeight;
 		break;
 	case DIAL_POSITION_TOPRIGHT:
-		GetGlobalColor(_T("DASHF"), &c3);
+		GetInkColour(&c3);
 		TextPoint.x = size.x - width - 1;
 		TextPoint.y = m_TitleHeight;
 		break;
 	case DIAL_POSITION_BOTTOMLEFT:
-		GetGlobalColor(_T("DASHF"), &c3);
+		GetInkColour(&c3);
 		TextPoint.x = 0;
 		TextPoint.y = size.y - height;
 		break;
 	case DIAL_POSITION_BOTTOMRIGHT:
-		GetGlobalColor(_T("DASHF"), &c3);
+		GetInkColour(&c3);
 		TextPoint.x = size.x - width - 1;
 		TextPoint.y = size.y - height;
 		break;
@@ -718,7 +718,7 @@ void TacticsInstrument_PolarCompass::DrawData(wxGCDC* dc, double value,
 
 #ifdef __WXMSW__
 		if (g_pFontLabel->GetPointSize() <= 12) {
-			wxBitmap tbm(width, height, -1);
+			wxBitmap tbm = TextBitmap(this, width, height);
 			wxMemoryDC tdc(tbm);
 
 			tdc.SetBackground(c2);
@@ -753,7 +753,7 @@ void TacticsInstrument_PolarCompass::DrawLaylines(wxGCDC* dc)
 		wxPen pen1;
 		pen1.SetStyle(wxPENSTYLE_SOLID);
 		pen1.SetColour(cl);
-		pen1.SetWidth(2);
+		pen1.SetWidth(Px(2));
 		dc->SetPen(pen1);
 		GetGlobalColor(_T("DASH1"), &cl);
 		wxBrush brush1;
