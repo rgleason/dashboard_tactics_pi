@@ -36,9 +36,11 @@
 
 // xw 2.8
 #include <wx/filename.h>
+#include <wx/display.h>
 
 #include <typeinfo>
 #include "dashboard_pi.h"
+#include "dim_dialog.h"
 
 #ifdef _TACTICSPI_H_
 #include <random>
@@ -3201,6 +3203,75 @@ bool dashboard_pi::RenderGLOverlay(wxGLContext *pcontext, PlugIn_ViewPort *vp)
 }
 #endif // _TACTICSPI_H_
 
+// A size for a screen without scaling, in the pixels of this window's screen
+static int ScreenPixels( const wxWindow *window, int size )
+{
+#ifdef __OCPN__ANDROID__
+    return size;
+#else
+    return window->FromDIP( size );
+#endif
+}
+
+// An icon for a list, from the SVG file with this name if there is one
+static wxBitmap ListIcon( const wxString& file, int pixels, const wxBitmap& otherwise )
+{
+#ifdef __OCPN__ANDROID__
+    return otherwise;
+#else
+    wxFileName fn;
+    fn.SetPath( GetPluginDataDir( "dashboard_tactics_pi" ) );
+    fn.AppendDir( _T("data") );
+    fn.SetFullName( file );
+    wxBitmap icon;
+    if ( !file.IsEmpty() && fn.FileExists() )
+        icon = GetBitmapFromSVGFile( fn.GetFullPath(), pixels, pixels );
+    // A list of icons takes one size only
+    if ( icon.IsOk() && icon.GetWidth() == pixels && icon.GetHeight() == pixels ) return icon;
+    wxImage image = ( icon.IsOk() ? icon : otherwise ).ConvertToImage();
+    return wxBitmap( image.Scale( pixels, pixels, wxIMAGE_QUALITY_HIGH ) );
+#endif
+}
+
+#ifndef OWN_TITLE_ROW
+// A page of the preferences, which scrolls when it does not fit
+static wxPanel *NewScrolledPage( wxWindow *parent )
+{
+    wxScrolledWindow *page = new wxScrolledWindow( parent, wxID_ANY, wxDefaultPosition,
+        wxDefaultSize, wxTAB_TRAVERSAL | wxHSCROLL | wxVSCROLL );
+    const int step = page->FromDIP( 10 );
+    page->SetScrollRate( step, step );
+    return page;
+}
+
+// As large as the pages need, or as the screen has room for. The user can make it
+// smaller, then the pages scroll.
+static void FitDialog( wxDialog *dialog, wxNotebook *notebook, bool centre )
+{
+    for( size_t i = 0; i < notebook->GetPageCount(); i++ ) {
+        wxWindow *page = notebook->GetPage( i );
+        page->SetMinSize( page->GetSizer()->CalcMin() );
+    }
+    notebook->InvalidateBestSize();
+    wxSize size = dialog->ClientToWindowSize( dialog->GetSizer()->CalcMin() );
+    for( size_t i = 0; i < notebook->GetPageCount(); i++ ) {
+        notebook->GetPage( i )->SetMinSize( wxSize( 1, 1 ) );
+        notebook->GetPage( i )->FitInside();
+    }
+    notebook->SetMinSize( dialog->FromDIP( wxSize( 120, 100 ) ) );
+
+    const int display = wxDisplay::GetFromWindow( dialog->GetParent() ? dialog->GetParent() : dialog );
+    const wxRect screen = wxDisplay( display == wxNOT_FOUND ? 0 : display ).GetClientArea();
+    // A page that is too high needs room for its scroll bar as well
+    if( size.y > screen.height * 3 / 4 ) size.x += wxSystemSettings::GetMetric( wxSYS_VSCROLL_X, dialog );
+    size.DecTo( wxSize( screen.width * 9 / 10, screen.height * 3 / 4 ) );
+    dialog->SetMinSize( dialog->FromDIP( wxSize( 260, 220 ) ) );
+    dialog->SetSize( size );
+    dialog->Layout();
+    if( centre ) dialog->CentreOnParent();
+}
+#endif
+
 /* DashboardPreferencesDialog
  *
  */
@@ -3236,14 +3307,12 @@ DashboardPreferencesDialog::DashboardPreferencesDialog(
     this->TacticsPreferencesInit( m_itemNotebook, border_size );
 #endif // _TACTICSPI_H_
 
-#ifdef OWN_TITLE_ROW
     wxPanel *itemPanelNotebook01 = NewScrolledPage( itemNotebook );
-#else
-    wxPanel *itemPanelNotebook01 = new wxPanel( itemNotebook, wxID_ANY, wxDefaultPosition,
-                                                wxDefaultSize, wxTAB_TRAVERSAL );
-#endif
     wxFlexGridSizer *itemFlexGridSizer01 = new wxFlexGridSizer( 2 );
     itemFlexGridSizer01->AddGrowableCol( 1 );
+#ifndef OWN_TITLE_ROW
+    itemFlexGridSizer01->AddGrowableRow( 0 );
+#endif
     itemPanelNotebook01->SetSizer( itemFlexGridSizer01 );
     itemNotebook->AddPage( itemPanelNotebook01,
 #ifdef _TACTICSPI_H_
@@ -3256,18 +3325,19 @@ DashboardPreferencesDialog::DashboardPreferencesDialog(
     wxBoxSizer *itemBoxSizer01 = new wxBoxSizer( wxVERTICAL );
     itemFlexGridSizer01->Add( itemBoxSizer01, 1, wxEXPAND | wxTOP | wxLEFT, border_size );
 
-    wxImageList *imglist1 = new wxImageList( 32, 32, true, 1);
-    imglist1->Add(
+    const int icon32 = ScreenPixels( this, 32 ), icon20 = ScreenPixels( this, 20 );
+    wxImageList *imglist1 = new wxImageList( icon32, icon32, true, 1);
+    imglist1->Add( ListIcon( wxEmptyString, icon32,
 #ifdef _TACTICSPI_H_
         *_img_dashboard_tactics_pi
 #else
         *_img_dashboard_pi
 #endif // _TACTICSPI_H_
-        );
+        ) );
 
     m_pListCtrlDashboards = new wxListCtrl(
         itemPanelNotebook01, wxID_ANY, wxDefaultPosition,
-        wxSize( 50, 200 ), wxLC_REPORT | wxLC_NO_HEADER | wxLC_SINGLE_SEL );
+        wxSize( ScreenPixels( this, 50 ), ScreenPixels( this, 200 ) ), wxLC_REPORT | wxLC_NO_HEADER | wxLC_SINGLE_SEL );
     m_pListCtrlDashboards->AssignImageList( imglist1, wxIMAGE_LIST_SMALL );
     m_pListCtrlDashboards->InsertColumn( 0, _T("") );
     m_pListCtrlDashboards->Connect(
@@ -3328,21 +3398,21 @@ DashboardPreferencesDialog::DashboardPreferencesDialog(
                                                        _("Orientation:"), wxDefaultPosition, wxDefaultSize, 0 );
     itemFlexGridSizer->Add( itemStaticText02, 0, wxEXPAND | wxALL, border_size );
     m_pChoiceOrientation = new wxChoice( m_pPanelDashboard, wxID_ANY, wxDefaultPosition,
-                                         wxSize( 120, -1 ) );
+                                         wxSize( ScreenPixels( this, 120 ), -1 ) );
     m_pChoiceOrientation->Append( _("Vertical") );
     m_pChoiceOrientation->Append( _("Horizontal") );
     itemFlexGridSizer->Add( m_pChoiceOrientation, 0, wxALIGN_RIGHT | wxALL, border_size );
 
-    wxImageList *imglist = new wxImageList( 20, 20, true, 2 );
-    imglist->Add( *_img_instrument );
-    imglist->Add( *_img_dial );
+    wxImageList *imglist = new wxImageList( icon20, icon20, true, 2 );
+    imglist->Add( ListIcon( _T("instrument.svg"), icon20, *_img_instrument ) );
+    imglist->Add( ListIcon( _T("dial.svg"), icon20, *_img_dial ) );
 
     wxStaticBox* itemStaticBox03 = new wxStaticBox( m_pPanelDashboard, wxID_ANY, _("Instruments") );
     wxStaticBoxSizer* itemStaticBoxSizer03 = new wxStaticBoxSizer( itemStaticBox03, wxHORIZONTAL );
     itemBoxSizer03->Add( itemStaticBoxSizer03, 1, wxEXPAND | wxALL, border_size );
 
     m_pListCtrlInstruments = new wxListCtrl( m_pPanelDashboard, wxID_ANY, wxDefaultPosition,
-                                             wxSize( -1, 200 ), wxLC_REPORT | wxLC_NO_HEADER | wxLC_SINGLE_SEL );
+                                             wxSize( -1, ScreenPixels( this, 200 ) ), wxLC_REPORT | wxLC_NO_HEADER | wxLC_SINGLE_SEL );
     itemStaticBoxSizer03->Add( m_pListCtrlInstruments, 1, wxEXPAND | wxALL, border_size );
     m_pListCtrlInstruments->AssignImageList( imglist, wxIMAGE_LIST_SMALL );
     m_pListCtrlInstruments->InsertColumn( 0, _("Instruments") );
@@ -3383,12 +3453,7 @@ DashboardPreferencesDialog::DashboardPreferencesDialog(
     m_pButtonDown->Connect( wxEVT_COMMAND_BUTTON_CLICKED,
                             wxCommandEventHandler(DashboardPreferencesDialog::OnInstrumentDown), NULL, this );
 
-#ifdef OWN_TITLE_ROW
     wxPanel *itemPanelNotebook02 = NewScrolledPage( itemNotebook );
-#else
-    wxPanel *itemPanelNotebook02 = new wxPanel( itemNotebook, wxID_ANY, wxDefaultPosition,
-                                                wxDefaultSize, wxTAB_TRAVERSAL );
-#endif
     wxBoxSizer* itemBoxSizer05 = new wxBoxSizer( wxVERTICAL );
     itemPanelNotebook02->SetSizer( itemBoxSizer05 );
     itemNotebook->AddPage( itemPanelNotebook02, _("Appearance") );
@@ -3556,13 +3621,16 @@ DashboardPreferencesDialog::DashboardPreferencesDialog(
 
     UpdateDashboardButtonsState();
     UpdateButtonsState();
+#ifndef OWN_TITLE_ROW
+    FitDialog( this, itemNotebook, pos == wxDefaultPosition );
+#else
     SetMinSize( wxSize( 450, -1 ) );
     Fit();
     if ( pos == wxDefaultPosition )
         Center();
-#ifdef OWN_TITLE_ROW
     AddDialogTitleRow(this, wxSize(110 * GetCharWidth(), 40 * GetCharHeight()));
 #endif
+    DimDialog( this );
 }
 
 void DashboardPreferencesDialog::OnCloseDialog( wxCloseEvent& event )
@@ -3831,7 +3899,11 @@ int wxCALLBACK InstrumentListSortCallback (wxIntPtr item1, wxIntPtr item2, wxInt
 
 AddInstrumentDlg::AddInstrumentDlg( wxWindow *pparent, wxWindowID id ) :
     wxDialog( pparent, id, _("Add instrument"), wxDefaultPosition, wxDefaultSize,
-              wxDEFAULT_DIALOG_STYLE )
+              wxDEFAULT_DIALOG_STYLE
+#ifndef OWN_TITLE_ROW
+              | wxRESIZE_BORDER
+#endif
+              )
 {
     wxBoxSizer* itemBoxSizer01 = new wxBoxSizer( wxVERTICAL );
     SetSizer( itemBoxSizer01 );
@@ -3843,13 +3915,19 @@ AddInstrumentDlg::AddInstrumentDlg( wxWindow *pparent, wxWindowID id ) :
                                                        , wxDefaultPosition, wxDefaultSize, 0 );
     itemBoxSizer01->Add( itemStaticText01, 0, wxEXPAND | wxALL, 5 );
 
-    wxImageList *imglist = new wxImageList( 20, 20, true, 2 );
-    imglist->Add( *_img_instrument );
-    imglist->Add( *_img_dial );
+    const int icon20 = ScreenPixels( this, 20 );
+    wxImageList *imglist = new wxImageList( icon20, icon20, true, 2 );
+    imglist->Add( ListIcon( _T("instrument.svg"), icon20, *_img_instrument ) );
+    imglist->Add( ListIcon( _T("dial.svg"), icon20, *_img_dial ) );
 
-    m_pListCtrlInstruments = new wxListCtrl( this, wxID_ANY, wxDefaultPosition, wxSize( 250, 180 ),
+    m_pListCtrlInstruments = new wxListCtrl( this, wxID_ANY, wxDefaultPosition,
+#ifdef OWN_TITLE_ROW
+                                             wxSize( 250, 180 ),
+#else
+                                             FromDIP( wxSize( 300, 320 ) ),
+#endif
                                              wxLC_REPORT | wxLC_NO_HEADER | wxLC_SINGLE_SEL | wxLC_SORT_ASCENDING );
-    itemBoxSizer01->Add( m_pListCtrlInstruments, 0, wxEXPAND | wxALL, 5 );
+    itemBoxSizer01->Add( m_pListCtrlInstruments, 1, wxEXPAND | wxALL, 5 );
     m_pListCtrlInstruments->AssignImageList( imglist, wxIMAGE_LIST_SMALL );
     m_pListCtrlInstruments->InsertColumn( 0, _("Instruments") );
 
@@ -3875,7 +3953,11 @@ AddInstrumentDlg::AddInstrumentDlg( wxWindow *pparent, wxWindowID id ) :
     m_pListCtrlInstruments->SetMinSize(wxSize(35 * GetCharWidth(),
         wxMin(18 * GetCharHeight(), ::wxGetDisplaySize().y / 2)));
     AddDialogTitleRow(this);
+#else
+    m_pListCtrlInstruments->SetMinSize( FromDIP( wxSize( 120, 80 ) ) );
+    SetMinSize( ClientToWindowSize( GetSizer()->CalcMin() ) );
 #endif
+    DimDialog( this );
 }
 
 unsigned int AddInstrumentDlg::GetInstrumentAdded()

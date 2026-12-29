@@ -2932,7 +2932,7 @@ void TacticsPreferencesDialog::TacticsPreferencesPanel()
     if (m_itemNotebook == NULL)
         return;
 
-	wxScrolledWindow *itemPanelNotebook03 = new wxScrolledWindow(m_itemNotebook, wxID_ANY, wxDefaultPosition, wxDefaultSize, wxTAB_TRAVERSAL | wxVSCROLL);
+	wxScrolledWindow *itemPanelNotebook03 = new wxScrolledWindow(m_itemNotebook, wxID_ANY, wxDefaultPosition, wxDefaultSize, wxTAB_TRAVERSAL | wxHSCROLL | wxVSCROLL);
 
 	int scrollRate = 5;
 #ifdef __OCPN__ANDROID__
@@ -2941,7 +2941,8 @@ void TacticsPreferencesDialog::TacticsPreferencesPanel()
 #ifdef __OCPN__ANDROID__
 	itemPanelNotebook03->SetScrollRate(scrollRate, scrollRate);
 #else
-	itemPanelNotebook03->SetScrollRate(0, scrollRate);
+	scrollRate = itemPanelNotebook03->FromDIP(10);
+	itemPanelNotebook03->SetScrollRate(scrollRate, scrollRate);
 #endif
 	//itemNotebook->Layout();
 
@@ -3282,7 +3283,13 @@ void TacticsPreferencesDialog::TacticsPreferencesPanel()
 
     wxStaticText* itemStaticText31 = new wxStaticText(itemPanelNotebook03, wxID_ANY, _("Data Separator :"), wxDefaultPosition, wxDefaultSize, 0);
     itemFlexGridSizerFileExp->Add(itemStaticText31, 0, wxEXPAND | wxALL, m_border_size);
-    m_pDataExportSeparator = new wxTextCtrl(itemPanelNotebook03, wxID_ANY, g_sDataExportSeparator, wxDefaultPosition, wxSize(30, -1), wxTE_LEFT);
+    m_pDataExportSeparator = new wxTextCtrl(itemPanelNotebook03, wxID_ANY, g_sDataExportSeparator, wxDefaultPosition,
+#ifdef __OCPN__ANDROID__
+        wxSize(30, -1),
+#else
+        itemPanelNotebook03->FromDIP(wxSize(30, -1)),
+#endif
+        wxTE_LEFT);
     itemFlexGridSizerFileExp->Add(m_pDataExportSeparator, 0, wxALL, m_border_size);
     m_pDataExportSeparator->SetToolTip(_("Sets the separator for the data exports of BaroHistory, PolarPerformance and WindHistory;"));
 
