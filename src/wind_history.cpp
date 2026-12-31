@@ -27,6 +27,7 @@
 
 #include "wind_history.h"
 #include "wx28compat.h"
+#include "local_file.h"
 
 // For compilers that support precompilation, includes "wx/wx.h".
 #include <wx/wxprec.h>
@@ -153,7 +154,7 @@ DashboardInstrument_WindDirHistory::DashboardInstrument_WindDirHistory( wxWindow
     m_pExportmenu = new wxMenu();
     btn1Sec = m_pExportmenu->AppendRadioItem(ID_EXPORTRATE_1, _("Export rate 1 Second"));
     btn5Sec = m_pExportmenu->AppendRadioItem(ID_EXPORTRATE_5, _("Export rate 5 Seconds"));
-    btn10Sec = m_pExportmenu->AppendRadioItem(ID_EXPORTRATE_10, _("Expor trate 10 Seconds"));
+    btn10Sec = m_pExportmenu->AppendRadioItem(ID_EXPORTRATE_10, _("Export rate 10 Seconds"));
     btn20Sec = m_pExportmenu->AppendRadioItem(ID_EXPORTRATE_20, _("Export rate 20 Seconds"));
     btn60Sec = m_pExportmenu->AppendRadioItem(ID_EXPORTRATE_60, _("Export rate 60 Seconds"));
     
@@ -244,15 +245,15 @@ void DashboardInstrument_WindDirHistory::OnWindHistUpdTimer(wxTimerEvent &event)
 
 wxSize DashboardInstrument_WindDirHistory::GetSize( int orient, wxSize hint )
 {
-      wxClientDC dc(this);
+      MeasureDC dc(this);
       int w;
       dc.GetTextExtent(m_title, &w, &m_TitleHeight, 0, 0, g_pFontTitle);
-      m_TopLineHeight = Px(35);
+      m_TopLineHeight = Px(CHART_TOP_LINE);
       if( orient == wxHORIZONTAL ) {
-        return wxSize( DefaultWidth, wxMax(m_TitleHeight+Px(140), hint.y) );
+        return wxSize(CHART_WIDTH, wxMax(m_TitleHeight+CHART_HEIGHT, hint.y) );
       }
       else {
-        return wxSize( wxMax(hint.x, DefaultWidth), wxMax(m_TitleHeight+Px(140), hint.y) );
+        return wxSize(wxMax(hint.x, CHART_WIDTH), wxMax(m_TitleHeight+CHART_HEIGHT, hint.y) );
       }
 }
 void DashboardInstrument_WindDirHistory::SetData(
@@ -843,7 +844,7 @@ void DashboardInstrument_WindDirHistory::DrawForeground(wxGCDC* dc)
   wxString s_Max = _("Max");
   wxString s_Since = _("since");
   wxString s_OMax = _("Overall");
-  dc->DrawText(wxString::Format(_T("%s %.1f %s %s %02d:%02d  %s %.1f %s"), s_Max, toUsrSpeed_Plugin(m_MaxWindSpd, g_iDashWindSpeedUnit), m_WindSpeedUnit.c_str(), s_Since, hour, min, s_OMax, toUsrSpeed_Plugin(m_TotalMaxWindSpd, g_iDashWindSpeedUnit), m_WindSpeedUnit.c_str()), m_LeftLegend + 3 + 2 + degw, m_TopLineHeight - degh +2);
+  dc->DrawText(wxString::Format(_T("%s %.1f %s %s %02d:%02d  %s %.1f %s"), s_Max, toUsrSpeed_Plugin(m_MaxWindSpd, g_iDashWindSpeedUnit), m_WindSpeedUnit.c_str(), s_Since, hour, min, s_OMax, toUsrSpeed_Plugin(m_TotalMaxWindSpd, g_iDashWindSpeedUnit), m_WindSpeedUnit.c_str()), ChartNote(m_LeftLegend + 3 + 2 + degw, m_TopLineHeight - degh + 2));
 #else
   dc->DrawText(wxString::Format(_("Max %.1f %s since %02d:%02d  Overall %.1f %s"), m_MaxWindSpd, m_WindSpeedUnit.c_str(), hour, min, m_TotalMaxWindSpd, m_WindSpeedUnit.c_str()), m_LeftLegend + 3 + 2 + degw, m_TopLineHeight - degh + 5);
 #endif // _TACTICSPI_H_
@@ -929,17 +930,12 @@ void DashboardInstrument_WindDirHistory::OnLogDataButtonPressed(wxCommandEvent& 
     if (btn20Sec->IsChecked()) m_exportInterval = 20;
     if (btn60Sec->IsChecked()) m_exportInterval = 60;
 
-    wxFileDialog fdlg(GetOCPNCanvasWindow(), _("Choose a new or existing file"), wxT(""), m_logfile, wxT("*.*"), wxFD_SAVE);
-    if (fdlg.ShowModal() != wxID_OK) {
-      return;
-    }
-    m_logfile.Clear();
-    m_logfile = fdlg.GetPath();
-    bool exists = m_ostreamlogfile->Exists(m_logfile);
-    m_ostreamlogfile->Open(m_logfile, wxFile::write_append);
-    if (!exists) {
-        wxString str_ticks = g_bDataExportClockticks ? wxString::Format(_("ClockTicks%s"), g_sDataExportSeparator) : _("");
-        wxString str_utc = g_bDataExportUTC ? wxString::Format(_("UTC-ISO8601%s"), g_sDataExportSeparator) : _("");
+    bool empty;
+    if (!ChooseExportFile(&m_logfile, m_ostreamlogfile, &empty)) return;
+    m_lastExport = -1;
+    if (empty) {
+        wxString str_ticks = g_bDataExportClockticks ? wxString::Format(_("ClockTicks%s"), g_sDataExportSeparator) : wxString();
+        wxString str_utc = g_bDataExportUTC ? wxString::Format(_("UTC-ISO8601%s"), g_sDataExportSeparator) : wxString();
 
         wxString str = wxString::Format(_T("%s%s%s%s%s%s%s%s%s%s%s%s%s\n"), str_ticks, str_utc, "Date", g_sDataExportSeparator, "local Time", g_sDataExportSeparator, "TWD", g_sDataExportSeparator, "TWS", g_sDataExportSeparator, "smoothed TWD", g_sDataExportSeparator, "smoothed TWS");
         m_ostreamlogfile->Write(str);
@@ -991,7 +987,7 @@ void DashboardInstrument_WindDirHistory::ExportData(void)
 {
   if (m_isExporting == true) {
     wxDateTime localTime(m_ArrayRecTime[WIND_RECORD_COUNT - 1]);
-    if (localTime.GetSecond() % m_exportInterval == 0) {
+    if (ExportIsDue(localTime, m_exportInterval, &m_lastExport)) {
         wxString str_utc, ticks, sBuffer, ticksString;
         if (g_bDataExportUTC) {
             wxDateTime utc = localTime.ToUTC();

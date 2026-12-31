@@ -81,7 +81,7 @@ wxEND_EVENT_TABLE ()
 TacticsInstrument_StreamInSkSingle::TacticsInstrument_StreamInSkSingle(
     DashboardWindow *pparent, wxWindowID id, wxString title, unsigned long long cap_flag, wxString format,
     std::mutex &mtxNofStreamInSk, int &nofStreamInSk, wxString &echoStreamerInSkShow, wxString confdir)
-	:DashboardInstrument(pparent, id, title, cap_flag)
+	:DashboardInstrument(pparent->InstrumentParent(), id, title, cap_flag)
 {
     m_frame = this;
     m_pparent = pparent;
@@ -177,7 +177,7 @@ TacticsInstrument_StreamInSkSingle::~TacticsInstrument_StreamInSkSingle()
 ************************************************************************************/
 wxSize TacticsInstrument_StreamInSkSingle::GetSize(int orient, wxSize hint)
 {
-	wxClientDC dc(this);
+	MeasureDC dc(this);
 	int w;
 	dc.GetTextExtent(m_title, &w, &m_TitleHeight, 0, 0, g_pFontTitle);
 	dc.GetTextExtent(_T("000"), &w, &m_DataHeight, 0, 0, g_pFontData);

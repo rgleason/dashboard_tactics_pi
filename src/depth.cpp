@@ -58,7 +58,7 @@ DashboardInstrument_Depth::DashboardInstrument_Depth( wxWindow *parent, wxWindow
 
 wxSize DashboardInstrument_Depth::GetSize( int orient, wxSize hint )
 {
-    wxClientDC dc(this);
+    MeasureDC dc(this);
     int w;
     dc.GetTextExtent(m_title, &w, &m_TitleHeight, 0, 0, g_pFontTitle);
     if( orient == wxHORIZONTAL ) {

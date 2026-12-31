@@ -49,6 +49,7 @@ using namespace std;
 
 #include "nmea0183.h"
 #include "performance.h"
+#include "local_file.h"
 
 extern Polar* BoatPolar;
 extern AvgWind* AverageWind;
@@ -76,7 +77,7 @@ extern bool g_bDataExportClockticks;
 //
 //----------------------------------------------------------------
 TacticsInstrument_PerformanceSingle::TacticsInstrument_PerformanceSingle(DashboardWindow *pparent, wxWindowID id, wxString title, unsigned long long cap_flag, wxString format)
-	: DashboardInstrument( (wxWindow *) pparent, id, title, cap_flag )
+	: DashboardInstrument( pparent->InstrumentParent(), id, title, cap_flag )
 {
     m_pparent = pparent;
     mTWS = NAN;
@@ -102,7 +103,7 @@ TacticsInstrument_PerformanceSingle::TacticsInstrument_PerformanceSingle(Dashboa
 ************************************************************************************/
 wxSize TacticsInstrument_PerformanceSingle::GetSize(int orient, wxSize hint)
 {
-	wxClientDC dc(this);
+	MeasureDC dc(this);
 	int w;
 	dc.GetTextExtent(m_title, &w, &m_TitleHeight, 0, 0, g_pFontTitle);
 	dc.GetTextExtent(_T("000"), &w, &m_DataHeight, 0, 0, g_pFontData);
@@ -507,14 +508,25 @@ Destructor
 Polar::~Polar(void)
 {
 }
+// The columns of a line in a polar file. With semicolons or tabs between the
+// columns a comma is a decimal comma, as in 5,4.
+static wxArrayString SplitPolarLine(const wxString& line)
+{
+    const bool decimalComma = line.Contains(_T(";")) || line.Contains(_T("\t"));
+    if (!decimalComma) return wxStringTokenize(line, _T(", "));
+    wxString points = line;
+    points.Replace(_T(","), _T("."));
+    return wxStringTokenize(points, _T(";\t "));
+}
 /***********************************************************************************
 Load a new polar file and read it into the polar array
 Parameter
 (input) FilePath = path to polar file;
 _T("")     : open dialog and update  g_path_to_PolarFile
 _T("NULL") : just initialize array (to work w/o polar)
+False if the file cannot be read; the polar stays as it was then
 ************************************************************************************/
-void Polar::loadPolar(wxString FilePath)
+bool Polar::loadPolar(wxString FilePath)
 {
     wxString filePath = _T("NULL");
     wxString fname = _T("");
@@ -524,7 +536,7 @@ void Polar::loadPolar(wxString FilePath)
             GetOCPNCanvasWindow(),
             _("^Tactics Performance Parameters: Select a polar file"), _T(""));
         if (fdlg.ShowModal() == wxID_CANCEL)
-            return;
+            return true;
         filePath = fdlg.GetPath();
         fname = filePath;
     }
@@ -533,10 +545,21 @@ void Polar::loadPolar(wxString FilePath)
         fname = filePath;
 	}
 
+    if (filePath != _T("NULL")) {
+        // On Android the dialog returns an address that only Android can read
+        const wxString local = LocalFile(filePath);
+        if (local.IsEmpty() || !wxFileExists(local)) {
+            wxLogMessage("dashboard_tactics_pi: cannot read the polar file %s", filePath);
+            return false;
+        }
+        filePath = local;
+        g_path_to_PolarFile = local;
+    }
+
     this->reset();
 
     if (filePath == _T("NULL"))
-        return;
+        return true;
     
     wxFileInputStream stream(filePath);
     wxTextInputStream in(stream);
@@ -553,10 +576,10 @@ void Polar::loadPolar(wxString FilePath)
 
         wxString str = in.ReadLine();               // read line by line
         if (!stream.IsOk() && str.IsEmpty()) break;  // the last line may lack a line break
-        if (wxStringTokenize(str, _T(";,\t ")).IsEmpty()) continue;  // blank line
+        if (SplitPolarLine(str).IsEmpty()) continue;  // blank line
         if (first)
         {
-            WS = wxStringTokenize(str, _T(";,\t "));
+            WS = SplitPolarLine(str);
             WS[0] = WS[0].Upper();
             if (WS[0].Find(_T("TWA\\TWS")) != -1 ||
                 WS[0].Find(_T("TWA/TWS")) != -1 ||
@@ -592,7 +615,7 @@ void Polar::loadPolar(wxString FilePath)
 
             if (sep == -1){
                 wxMessageBox(_("Format in this file not recognised"));
-                return;
+                return true;
             }
 
             first = false;
@@ -601,7 +624,7 @@ void Polar::loadPolar(wxString FilePath)
         }
         if (mode == 1) // Formats OCPN/QTVlm/MAXSea/CVS 
         {
-            WSS = wxStringTokenize(str, _T(";,\t "));
+            WSS = SplitPolarLine(str);
             if (WSS[0] == _T("0") && mode == 1)
             {
                 row++; continue;
@@ -624,7 +647,7 @@ void Polar::loadPolar(wxString FilePath)
 
         if (mode == 2) // Format Expedition
         {
-            WS = wxStringTokenize(str, _T(";,\t "));
+            WS = SplitPolarLine(str);
             //x = wxAtoi(WS[0]);
             //col = (x + 1) / 2 - 1;
             col = wxAtoi(WS[0]);
@@ -652,7 +675,7 @@ void Polar::loadPolar(wxString FilePath)
     g_path_to_PolarFile = filePath;
     //wxMessageBox(_T("Polar ") + fname + _T(" loaded"));
     m_bDataIsValid = true;
-    return;
+    return true;
 }
 /***********************************************************************************
 Save the lookup table created from the input file
@@ -695,7 +718,8 @@ void Polar::saveLookupTable( wxString FilePath )
 void Polar::setValue(wxString s, int dir, int spd)
 {
   s.Replace(_T(","), _T("."));
-  double speed = wxAtof(s);
+  double speed = 0.0;
+  s.ToCDouble(&speed);
   
   //if (speed > 0.0 && speed <= WINDSPEED && dir >= 0 && dir <WINDDIR)
   if ( (spd > 0) && (spd <= WINDSPEED) && (dir >= 0) && (dir <WINDDIR) )
@@ -1371,15 +1395,15 @@ TacticsInstrument_PolarPerformance::~TacticsInstrument_PolarPerformance(void) {
 
 wxSize TacticsInstrument_PolarPerformance::GetSize(int orient, wxSize hint)
 {
-  wxClientDC dc(this);
+  MeasureDC dc(this);
   int w;
   dc.GetTextExtent(m_title, &w, &m_TitleHeight, 0, 0, g_pFontTitle);
-  m_TopLineHeight = Px(35);
+  m_TopLineHeight = Px(CHART_TOP_LINE);
   if (orient == wxHORIZONTAL) {
-    return wxSize(DefaultWidth, wxMax(m_TitleHeight+Px(140), hint.y));
+    return wxSize(CHART_WIDTH, wxMax(m_TitleHeight+CHART_HEIGHT, hint.y));
   }
   else {
-    return wxSize(wxMax(hint.x, DefaultWidth), wxMax(m_TitleHeight+Px(140), hint.y));
+    return wxSize(wxMax(hint.x, CHART_WIDTH), wxMax(m_TitleHeight+CHART_HEIGHT, hint.y));
   }
 }
 void TacticsInstrument_PolarPerformance::SetData(
@@ -1724,7 +1748,7 @@ void TacticsInstrument_PolarPerformance::DrawForeground(wxGCDC* dc)
   wxString s_Avg = _("avg.");
   wxString s_PerfData = wxString::Format(_T("%s %.1f %s %s %02d:%02d  %s %.1f %s"), s_Max, m_MaxPercent, m_PercentUnit, s_Since, hour, min, s_Avg, m_AvgSpdPercent, m_PercentUnit);
  // dc->DrawText(wxString::Format(_T("%s %.1f %s %s %02d:%02d  %s %.1f %s"), s_Max, m_MaxPercent, m_PercentUnit, s_Since, hour, min, s_OMax, m_TotalMaxSpdPercent, m_PercentUnit), m_LeftLegend + 3 + 2 + degw, m_TopLineHeight - degh + 5);
-  dc->DrawText(s_PerfData, m_LeftLegend + 3 + 2 + degw, m_TopLineHeight - degh + 2);
+  dc->DrawText(s_PerfData, ChartNote(m_LeftLegend + 3 + 2 + degw, m_TopLineHeight - degh + 2));
   perfend = m_LeftLegend + 3 + 2 + degw; //remember the right end of the string (used to place the avg.TWA)
   dc->GetTextExtent(s_PerfData, &degw, &degh, 0, 0, g_pFontData);
   perfend += degw;
@@ -1781,7 +1805,14 @@ void TacticsInstrument_PolarPerformance::DrawForeground(wxGCDC* dc)
     TWAString = wxString::Format(_T("%sTWA %3.0f"),s_Avg, m_AvgTWA) + DEGREE_SIGN;
   }
   dc->GetTextExtent(TWAString, &degw, &degh, 0, 0, g_pFontData);
+#ifdef TOUCH_CHARTS
+  // At the right, in line with the text beside the button
+  dc->SetFont(*g_pFontLabel);
+  dc->GetTextExtent(TWAString, &degw, &degh, 0, 0, g_pFontLabel);
+  dc->DrawText(TWAString, m_WindowRect.width - degw - 3, ChartNote(0, 0).y);
+#else
   dc->DrawText(TWAString, perfend + (stwstart-perfend)/2 - degw / 2, m_TopLineHeight - degh);
+#endif
 
   //---------------------------------------------------------------------------------
   //draw vertical timelines every 5 minutes
@@ -1824,17 +1855,12 @@ void TacticsInstrument_PolarPerformance::OnLogDataButtonPressed(wxCommandEvent& 
     if (btn20Sec->IsChecked()) m_exportInterval = 20;
     if (btn60Sec->IsChecked()) m_exportInterval = 60;
 
-    wxFileDialog fdlg(GetOCPNCanvasWindow(), _("Choose a new or existing file"), wxT(""), m_logfile, wxT("*.*"), wxFD_SAVE);
-    if (fdlg.ShowModal() != wxID_OK) {
-      return;
-    }
-    m_logfile.Clear();
-    m_logfile = fdlg.GetPath();
-    bool exists = m_ostreamlogfile->Exists(m_logfile);
-    m_ostreamlogfile->Open(m_logfile, wxFile::write_append);
-    if (!exists) {
-      wxString str_ticks = g_bDataExportClockticks ? wxString::Format(_("ClockTicks%s"), g_sDataExportSeparator) : _("");
-      wxString str_utc = g_bDataExportUTC ? wxString::Format(_("UTC-ISO8601%s"), g_sDataExportSeparator) : _("");
+    bool empty;
+    if (!ChooseExportFile(&m_logfile, m_ostreamlogfile, &empty)) return;
+    m_lastExport = -1;
+    if (empty) {
+      wxString str_ticks = g_bDataExportClockticks ? wxString::Format(_("ClockTicks%s"), g_sDataExportSeparator) : wxString();
+      wxString str_utc = g_bDataExportUTC ? wxString::Format(_("UTC-ISO8601%s"), g_sDataExportSeparator) : wxString();
       wxString str = wxString::Format(_T("%s%s%s%s%s%s%s%s%s%s%s%s%s\n"), str_ticks, str_utc, "Date", g_sDataExportSeparator, "local Time", g_sDataExportSeparator, "AvgTWA", g_sDataExportSeparator, "AvgTWS", g_sDataExportSeparator, "smoothed BoatSpd", g_sDataExportSeparator, "Percent");
       m_ostreamlogfile->Write(str);
     }
@@ -1885,7 +1911,7 @@ bool TacticsInstrument_PolarPerformance::SaveConfig(void)
 void TacticsInstrument_PolarPerformance::ExportData(void) {
   if (m_isExporting == true) {
     wxDateTime localTime(m_ArrayRecTime[DATA_RECORD_COUNT - 1]);
-    if (localTime.GetSecond() % m_exportInterval == 0) {
+    if (ExportIsDue(localTime, m_exportInterval, &m_lastExport)) {
         wxString str_utc, ticks, sBuffer, ticksString;
         if (g_bDataExportUTC) {
             wxDateTime utc = localTime.ToUTC();

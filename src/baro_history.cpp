@@ -27,6 +27,7 @@
 
 #include "baro_history.h"
 #include "wx28compat.h"
+#include "local_file.h"
 
 // For compilers that support precompilation, includes "wx/wx.h".
 #include <wx/wxprec.h>
@@ -177,15 +178,15 @@ DashboardInstrument_BaroHistory::~DashboardInstrument_BaroHistory(void) {
 
 wxSize DashboardInstrument_BaroHistory::GetSize( int orient, wxSize hint )
 {
-    wxClientDC dc(this);
+    MeasureDC dc(this);
     int w;
     dc.GetTextExtent(m_title, &w, &m_TitleHeight, 0, 0, g_pFontTitle);
-    m_TopLineHeight = Px(35);
+    m_TopLineHeight = Px(CHART_TOP_LINE);
     if( orient == wxHORIZONTAL ) {
-        return wxSize( DefaultWidth, wxMax(m_TitleHeight+Px(140), hint.y) );
+        return wxSize(CHART_WIDTH, wxMax(m_TitleHeight+CHART_HEIGHT, hint.y) );
     }
     else {
-        return wxSize( wxMax(hint.x, DefaultWidth), wxMax(m_TitleHeight+Px(140), hint.y) );
+        return wxSize(wxMax(hint.x, CHART_WIDTH), wxMax(m_TitleHeight+CHART_HEIGHT, hint.y) );
     }
 }
 void DashboardInstrument_BaroHistory::SetData(
@@ -322,7 +323,7 @@ void DashboardInstrument_BaroHistory::OnBaroHistUpdTimer(wxTimerEvent &event)
         m_TotalMaxPress = wxMax(m_LastReceivedPressure, m_TotalMaxPress);
         m_TotalMinPress = wxMin(m_LastReceivedPressure, m_TotalMinPress);
 
-        if ( timeNow.GetSecond() % m_exportInterval == 0 )
+        if ( m_isExporting && ExportIsDue(timeNow, m_exportInterval, &m_lastExport) )
             ExportData();
 
     } // then pressure > 0
@@ -502,7 +503,7 @@ void DashboardInstrument_BaroHistory::DrawForeground(wxGCDC* dc)
     wxString s_OMax = _("Overall Max");
     wxString s_Min = _("Min");
     dc->DrawText(wxString::Format(_T(" %s %.1f %s %02d:%02d  %s %.1f %s %.1f "), s_Max, m_MaxPress, s_Since, hour, min, s_OMax,
-                                  m_TotalMaxPress, s_Min, m_TotalMinPress), m_LeftLegend + 3 + 2 + degw, m_TopLineHeight - degh + 2);
+                                  m_TotalMaxPress, s_Min, m_TotalMinPress), ChartNote(m_LeftLegend + 3 + 2 + degw, m_TopLineHeight - degh + 2));
 #else
     m_ratioW = double(m_DrawAreaRect.width) / (BARO_RECORD_COUNT-1);
     dc->DrawText(wxString::Format(_(" Max %.1f since %02d:%02d  Overall Max %.1f Min %.1f "),
@@ -615,17 +616,12 @@ void DashboardInstrument_BaroHistory::OnLogDataButtonPressed(wxCommandEvent& eve
         if (btn20Sec->IsChecked()) m_exportInterval = 20;
         if (btn60Sec->IsChecked()) m_exportInterval = 60;
 
-        wxFileDialog fdlg(GetOCPNCanvasWindow(), _("Choose a new or existing file"), wxT(""), m_logfile, wxT("*.*"), wxFD_SAVE);
-        if (fdlg.ShowModal() != wxID_OK) {
-            return;
-        }
-        m_logfile.Clear();
-        m_logfile = fdlg.GetPath();
-        bool exists = m_ostreamlogfile->Exists(m_logfile);
-        m_ostreamlogfile->Open(m_logfile, wxFile::write_append);
-        if (!exists) {
-            wxString str_ticks = g_bDataExportClockticks ? wxString::Format(_("ClockTicks%s"), g_sDataExportSeparator) : _("");
-            wxString str_utc = g_bDataExportUTC ? wxString::Format(_("UTC-ISO8601%s"), g_sDataExportSeparator) : _("");
+        bool empty;
+        if (!ChooseExportFile(&m_logfile, m_ostreamlogfile, &empty)) return;
+        m_lastExport = -1;
+        if (empty) {
+            wxString str_ticks = g_bDataExportClockticks ? wxString::Format(_("ClockTicks%s"), g_sDataExportSeparator) : wxString();
+            wxString str_utc = g_bDataExportUTC ? wxString::Format(_("UTC-ISO8601%s"), g_sDataExportSeparator) : wxString();
             wxString str = wxString::Format(_T("%s%s%s%s%s%s%s\n"), str_ticks, str_utc, "Date", g_sDataExportSeparator, "local Time", g_sDataExportSeparator, "Pressure");
             m_ostreamlogfile->Write(str);
         }

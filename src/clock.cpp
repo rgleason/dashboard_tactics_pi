@@ -59,7 +59,7 @@ DashboardInstrument_Clock::DashboardInstrument_Clock(
 
 wxSize DashboardInstrument_Clock::GetSize( int orient, wxSize hint )
 {
-      wxClientDC dc(this);
+      MeasureDC dc(this);
       int w;
       dc.GetTextExtent(m_title, &w, &m_TitleHeight, 0, 0, g_pFontTitle);
       dc.GetTextExtent(_T("00:00:00 UTC"), &w, &m_DataHeight, 0, 0, g_pFontData);
@@ -143,7 +143,7 @@ DashboardInstrument_Moon::DashboardInstrument_Moon( wxWindow *parent, wxWindowID
 
 wxSize DashboardInstrument_Moon::GetSize( int orient, wxSize hint )
 {
-      wxClientDC dc(this);
+      MeasureDC dc(this);
       int w;
       dc.GetTextExtent(m_title, &w, &m_TitleHeight, 0, 0, g_pFontTitle);
       m_radius = Px(14);
@@ -205,14 +205,14 @@ void DashboardInstrument_Moon::Draw(wxGCDC* dc)
     GetInkColour(&cl2);
 
     dc->SetBrush(cl0);
-    dc->DrawCircle( x, y, m_radius );
+    DrawDisc(dc, x, y, m_radius );
     dc->SetBrush(cl1);
 
     switch ( m_phase ) {
     case 0:
         dc->SetPen( cl2 );
         dc->SetBrush( *wxTRANSPARENT_BRUSH );
-        dc->DrawCircle( x, y, m_radius );
+        DrawDisc(dc, x, y, m_radius );
     break;
     case 1:
         dc->DrawEllipticArc( x-m_radius, m_TitleHeight+Px(5), m_radius*2, m_radius*2, startangle, startangle+180 );
@@ -229,7 +229,7 @@ void DashboardInstrument_Moon::Draw(wxGCDC* dc)
         dc->DrawEllipticArc( x-m_radius, m_TitleHeight+Px(5), m_radius*2, m_radius*2, startangle, startangle+180 );
     break;
     case 4:
-        dc->DrawCircle( x, y, m_radius );
+        DrawDisc(dc, x, y, m_radius );
     break;
     case 5:
         dc->DrawEllipticArc( x-m_radius, m_TitleHeight+Px(5), m_radius*2, m_radius*2, -startangle, 180-startangle );
@@ -246,7 +246,7 @@ void DashboardInstrument_Moon::Draw(wxGCDC* dc)
     }
     dc->SetPen( cl2 );
     dc->SetBrush( *wxTRANSPARENT_BRUSH );
-    dc->DrawCircle( x, y, m_radius );
+    DrawDisc(dc, x, y, m_radius );
 }
 
 void DashboardInstrument_Moon::SetUtcTime( wxDateTime data )
@@ -321,7 +321,7 @@ DashboardInstrument_Sun::DashboardInstrument_Sun( wxWindow *parent, wxWindowID i
 
 wxSize DashboardInstrument_Sun::GetSize( int orient, wxSize hint )
 {
-      wxClientDC dc(this);
+      MeasureDC dc(this);
       int w;
       dc.GetTextExtent(m_title, &w, &m_TitleHeight, 0, 0, g_pFontTitle);
       dc.GetTextExtent(_T("00:00:00 UTC"), &w, &m_DataHeight, 0, 0, g_pFontData);

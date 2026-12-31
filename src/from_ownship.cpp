@@ -116,7 +116,7 @@ void DashboardInstrument_FromOwnship::SetData(
     }
     else
         return;
-    if ( s_lat < 99999999 && s_lon < 99999999 )
+    if ( s_lat < 99999999 && s_lon < 99999999 && !std::isnan( c_lat ) && !std::isnan( c_lon ) )
     {
         double brg,dist;
         DistanceBearingMercator_Plugin(c_lat, c_lon, s_lat, s_lon, &brg, &dist);
@@ -137,7 +137,7 @@ void DashboardInstrument_FromOwnship::timeoutEvent()
 
 wxSize DashboardInstrument_FromOwnship::GetSize( int orient, wxSize hint )
 {
-      wxClientDC dc(this);
+      MeasureDC dc(this);
       int w;
       dc.GetTextExtent(m_title, &w, &m_TitleHeight, 0, 0, g_pFontTitle);
       dc.GetTextExtent(_T("000.00 NMi"), &w, &m_DataHeight, 0, 0, g_pFontData);

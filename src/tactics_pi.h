@@ -52,6 +52,7 @@
 #include "polarcompass.h"
 #include "streamout.h"
 #include "streamin-sk.h"
+#include "prefs_page.h"
 
 class Polar;
 class AvgWind;
@@ -95,7 +96,7 @@ public:
     virtual void TacticsNotify(void) final;
     virtual bool LoadConfig(void) = 0;
     virtual bool TacticsLoadConfig(void) final;
-    virtual void ApplyConfig(bool init = false) = 0;
+    virtual void ApplyConfig(void) = 0;
     virtual void TacticsApplyConfig(void) final;
     virtual bool SaveConfig(void) = 0;
     virtual bool TacticsSaveConfig(void) final;
@@ -185,6 +186,7 @@ public:
     static wxString get_sCMGSynonym(void);
     static wxString get_sVMGSynonym(void);
     void set_m_bDisplayCurrentOnChart(bool value) {m_bDisplayCurrentOnChart = value;}
+    static void RefreshCharts(void);
 
 private:
 
@@ -304,6 +306,11 @@ private:
     ExpSmooth           *mExpSmDegRange;
     ExpSmooth           *mExpSmDiffCogHdt;
 
+    double               m_overlayScale;  // screen pixels for one of the desktop
+    void LogOverlay(void);
+    int                  m_loggedOverlay;
+    int                  m_overlayLogs;
+
     bool                 b_tactics_dc_message_shown;
     bool                 m_bToggledStateVisible;
     bool                 m_bToggledStateVisibleDefined;
@@ -353,47 +360,48 @@ public:
     void OnManualHeelUpdate(wxCommandEvent& event);
 
     wxNotebook                   *m_itemNotebook;
+    PrefsPage                    *m_performancePage;
     int                           m_border_size;
 
-    wxSpinCtrlDouble             *m_alphaDeltCoG; //TR
-    wxSpinCtrlDouble             *m_alphaLaylineDampFactor;//TR
-    wxSpinCtrl                   *m_minLayLineWidth;//TR
-    wxSpinCtrl                   *m_maxLayLineWidth;//TR
-    wxSpinCtrlDouble             *m_LeewayFactor;//TR
-    wxSpinCtrl                   *m_AlphaCurrDir; //TR
-    wxSpinCtrlDouble             *m_fixedLeeway;//TR
+    NumberField                  *m_alphaDeltCoG; //TR
+    NumberField                  *m_alphaLaylineDampFactor;//TR
+    NumberField                  *m_minLayLineWidth;//TR
+    NumberField                  *m_maxLayLineWidth;//TR
+    NumberField                  *m_LeewayFactor;//TR
+    NumberField                  *m_AlphaCurrDir; //TR
+    NumberField                  *m_fixedLeeway;//TR
     wxButton                     *m_buttonLoadPolar;//TR
     wxButton                     *m_buttonPrefsApply;//TR
     wxTextCtrl                   *m_pTextCtrlPolar; //TR
-    wxSpinCtrlDouble             *m_pLaylineLength; //TR
-    wxSpinCtrlDouble             *m_heel5_45;
-    wxSpinCtrlDouble             *m_heel5_90;
-    wxSpinCtrlDouble             *m_heel5_135;
-    wxSpinCtrlDouble             *m_heel10_45;
-    wxSpinCtrlDouble             *m_heel10_90;
-    wxSpinCtrlDouble             *m_heel10_135;
-    wxSpinCtrlDouble             *m_heel15_45;
-    wxSpinCtrlDouble             *m_heel15_90;
-    wxSpinCtrlDouble             *m_heel15_135;
-    wxSpinCtrlDouble             *m_heel20_45;
-    wxSpinCtrlDouble             *m_heel20_90;
-    wxSpinCtrlDouble             *m_heel20_135;
-    wxSpinCtrlDouble             *m_heel25_45;
-    wxSpinCtrlDouble             *m_heel25_90;
-    wxSpinCtrlDouble             *m_heel25_135;
+    NumberField                  *m_pLaylineLength; //TR
+    NumberField                  *m_heel5_45;
+    NumberField                  *m_heel5_90;
+    NumberField                  *m_heel5_135;
+    NumberField                  *m_heel10_45;
+    NumberField                  *m_heel10_90;
+    NumberField                  *m_heel10_135;
+    NumberField                  *m_heel15_45;
+    NumberField                  *m_heel15_90;
+    NumberField                  *m_heel15_135;
+    NumberField                  *m_heel20_45;
+    NumberField                  *m_heel20_90;
+    NumberField                  *m_heel20_135;
+    NumberField                  *m_heel25_45;
+    NumberField                  *m_heel25_90;
+    NumberField                  *m_heel25_135;
     wxTextCtrl                   *m_UseHeelSensor;
     wxCheckBox                   *m_CurrentOnChart;
-    wxRadioButton                *m_ButtonLeewayFactor;
-    wxRadioButton                *m_ButtonFixedLeeway;
-    wxRadioButton                *m_ButtonHeelInput;
-    wxRadioButton                *m_ButtonUseHeelSensor;
+    RadioButton                  *m_ButtonLeewayFactor;
+    RadioButton                  *m_ButtonFixedLeeway;
+    RadioButton                  *m_ButtonHeelInput;
+    RadioButton                  *m_ButtonUseHeelSensor;
     wxCheckBox                   *m_CorrectSTWwithLeeway;
     wxCheckBox                   *m_CorrectAWwithHeel;
     wxCheckBox                   *m_ForceTrueWindCalculation;
     wxCheckBox                   *m_UseSOGforTWCalc;
     wxCheckBox                   *m_ShowWindbarbOnChart;
     wxCheckBox                   *m_ShowPolarOnChart;
-    wxRadioButton                *m_ButtonExpNKE;
+    RadioButton                  *m_ButtonExpNKE;
     wxCheckBox                   *m_ExpPerfData01;
     wxCheckBox                   *m_ExpPerfData02;
     wxCheckBox                   *m_ExpPerfData03;

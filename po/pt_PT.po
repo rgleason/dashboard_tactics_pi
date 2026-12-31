@@ -412,20 +412,20 @@ msgid "Fonts"
 msgstr "Fontes"
 
 #: src\dashboard_pi.cpp:3295
-msgid "Title:"
-msgstr "Título:"
+msgid "Instrument Title:"
+msgstr ""
 
 #: src\dashboard_pi.cpp:3301
-msgid "Data:"
-msgstr "Dados:"
+msgid "Digital Data:"
+msgstr ""
 
 #: src\dashboard_pi.cpp:3307
-msgid "Label:"
-msgstr "Etiqueta:"
+msgid "Analog Data:"
+msgstr ""
 
 #: src\dashboard_pi.cpp:3313
-msgid "Small:"
-msgstr "Pequeno:"
+msgid "Dial Numbers:"
+msgstr ""
 
 #: src\dashboard_pi.cpp:3321
 msgid "Units, Ranges, Formats"
@@ -436,7 +436,7 @@ msgid "Speedometer max value:"
 msgstr "Valor máximo do velocímetro:"
 
 #: src\dashboard_pi.cpp:3333
-msgid "Speed Over Ground Damping Factor:"
+msgid "SOG Damping Factor:"
 msgstr "Fator de Amortecimento da Velocidade Verdadeira:"
 
 #: src\dashboard_pi.cpp:3339
@@ -972,10 +972,6 @@ msgstr "↑Mostrar Polar"
 msgid "--"
 msgstr "--"
 
-#: src\wind_history.cpp:156
-msgid "Expor trate 10 Seconds"
-msgstr "Taxa de exportação 10 segundos"
-
 #: src\wind_history.cpp:697
 msgid "NNE"
 msgstr "NNE"
@@ -1017,3 +1013,30 @@ msgstr "Absoluto"
 msgid "Max %.1f %s since %02d:%02d  Overall %.1f %s"
 msgstr "Max %.1f %s desde %02d:%02d  total %.1f %s"
 
+#: src/android_dialog.cpp
+msgid "Normal"
+msgstr ""
+
+#: src/android_dialog.cpp
+msgid "Bold"
+msgstr ""
+
+#: src/android_dialog.cpp
+msgid "Italic"
+msgstr ""
+
+#: src/android_dialog.cpp
+msgid "Bold italic"
+msgstr ""
+
+#: src/dashboard_pi.cpp
+msgid "Instrument Cluster"
+msgstr ""
+
+#: src/local_file.cpp
+msgid "The file cannot be written."
+msgstr ""
+
+#: src/tactics_pi.cpp
+msgid "The polar file cannot be read."
+msgstr ""

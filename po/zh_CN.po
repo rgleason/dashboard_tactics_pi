@@ -410,20 +410,20 @@ msgid "Fonts"
 msgstr "字体"
 
 #: src\dashboard_pi.cpp:3295
-msgid "Title:"
-msgstr "题目："
+msgid "Instrument Title:"
+msgstr ""
 
 #: src\dashboard_pi.cpp:3301
-msgid "Data:"
-msgstr "数据："
+msgid "Digital Data:"
+msgstr ""
 
 #: src\dashboard_pi.cpp:3307
-msgid "Label:"
-msgstr "标签："
+msgid "Analog Data:"
+msgstr ""
 
 #: src\dashboard_pi.cpp:3313
-msgid "Small:"
-msgstr "小："
+msgid "Dial Numbers:"
+msgstr ""
 
 #: src\dashboard_pi.cpp:3321
 msgid "Units, Ranges, Formats"
@@ -434,8 +434,8 @@ msgid "Speedometer max value:"
 msgstr "速度表最大数值："
 
 #: src\dashboard_pi.cpp:3333
-msgid "Speed Over Ground Damping Factor:"
-msgstr "对地速度阻尼因子："
+msgid "SOG Damping Factor:"
+msgstr ""
 
 #: src\dashboard_pi.cpp:3339
 msgid "COG Damping Factor:"
@@ -954,10 +954,6 @@ msgstr ""
 msgid "--"
 msgstr ""
 
-#: src\wind_history.cpp:156
-msgid "Expor trate 10 Seconds"
-msgstr ""
-
 #: src\wind_history.cpp:697
 msgid "NNE"
 msgstr ""
@@ -999,3 +995,30 @@ msgstr ""
 msgid "Max %.1f %s since %02d:%02d  Overall %.1f %s"
 msgstr "最大 %.1f %s 自从 %02d:%02d  全部 %.1f %s"
 
+#: src/android_dialog.cpp
+msgid "Normal"
+msgstr ""
+
+#: src/android_dialog.cpp
+msgid "Bold"
+msgstr ""
+
+#: src/android_dialog.cpp
+msgid "Italic"
+msgstr ""
+
+#: src/android_dialog.cpp
+msgid "Bold italic"
+msgstr ""
+
+#: src/dashboard_pi.cpp
+msgid "Instrument Cluster"
+msgstr ""
+
+#: src/local_file.cpp
+msgid "The file cannot be written."
+msgstr ""
+
+#: src/tactics_pi.cpp
+msgid "The polar file cannot be read."
+msgstr ""

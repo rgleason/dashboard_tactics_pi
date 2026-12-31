@@ -32,7 +32,9 @@
 #include "wx/wx.h"
 #endif //precompiled headers
 
+#include <algorithm>
 #include <cmath>
+#include <vector>
 
 // xw 2.8
 #include <wx/filename.h>
@@ -702,11 +704,8 @@ int dashboard_pi::Init( void )
 #endif // _TACTICSPI_H_
 
 #ifdef _TACTICSPI_H_
-    bool init = true;
-    ApplyConfig( init );
-#else
-    ApplyConfig();
 #endif // _TACTICSPI_H_
+    ApplyConfig();
 
     //  If we loaded a version 1 config setup, convert now to version 2
     if(m_config_version == 1) {
@@ -765,10 +764,16 @@ bool dashboard_pi::DeInit( void )
 #ifdef _TACTICSPI_H_
     this->m_avgWindUpdTimer->Stop();
     delete this->m_avgWindUpdTimer;
-    return this->TacticsDeInit();
+    const bool done = this->TacticsDeInit();
+#else
+    const bool done = true;
 #endif //  _TACTICSPI_H_
 
-    return true;
+#ifdef OWN_TITLE_ROW
+    // Last: Android would call these after OpenCPN has unloaded the plugin
+    android_dialog::ReleaseTouch();
+#endif
+    return done;
 }
 
 void dashboard_pi::Notify()
@@ -777,7 +782,7 @@ void dashboard_pi::Notify()
     SendUtcTimeToAllInstruments( mUTCDateTime );
     for( size_t i = 0; i < m_ArrayOfDashboardWindow.GetCount(); i++ ) {
         DashboardWindow *dashboard_window = m_ArrayOfDashboardWindow.Item( i )->m_pDashboardWindow;
-        if( dashboard_window ) dashboard_window->Refresh();
+        if( dashboard_window ) dashboard_window->RefreshInstruments();
     }
     //  Manage the watchdogs
     mHDx_Watchdog--;
@@ -2550,7 +2555,7 @@ void dashboard_pi::SetPluginMessage(wxString &message_id, wxString &message_body
         // get the DECL value from the JSON message
         wxString decl = root[_T("Decl")].AsString();
         double decl_val;
-        decl.ToDouble(&decl_val);
+        if (!decl.ToCDouble(&decl_val)) return;
 
 
         if( mPriVar >= 4 ) {
@@ -2578,19 +2583,40 @@ void dashboard_pi::ShowPreferencesDialog( wxWindow* parent )
 #endif // _TACTICSPI_H_
      );
 
-    if( dialog->ShowModal() == wxID_OK ) {
-        delete g_pFontTitle;
-        g_pFontTitle = new wxFont( dialog->m_pFontPickerTitle->GetSelectedFont() );
-        delete g_pFontData;
-        g_pFontData = new wxFont( dialog->m_pFontPickerData->GetSelectedFont() );
-        delete g_pFontLabel;
-        g_pFontLabel = new wxFont( dialog->m_pFontPickerLabel->GetSelectedFont() );
-        delete g_pFontSmall;
-        g_pFontSmall = new wxFont( dialog->m_pFontPickerSmall->GetSelectedFont() );
+    if( m_preferencesOf ) dialog->SelectDashboard( m_preferencesOf );
 
+    // For OK and Apply: shows the new settings at once
+    auto save = [&]() {
+        dialog->SaveDashboardConfig();
+        bool changed = false;
+        auto take = [&changed]( wxFont *font, FontPicker *picker ) {
+            const wxFont selected = picker->GetSelectedFont();
+            if( *font == selected ) return;
+            *font = selected;
+            changed = true;
+        };
+        take( g_pFontTitle, dialog->m_pFontPickerTitle );
+        take( g_pFontData, dialog->m_pFontPickerData );
+        take( g_pFontLabel, dialog->m_pFontPickerLabel );
+        take( g_pFontSmall, dialog->m_pFontPickerSmall );
+        if( !changed ) return;
+        // The instruments keep heights that they have measured with the old fonts
+        for( size_t i = 0; i < m_ArrayOfDashboardWindow.GetCount(); i++ )
+            if( DashboardWindow *window = m_ArrayOfDashboardWindow.Item( i )->m_pDashboardWindow )
+                window->FontsChanged();
+        m_pauimgr->Update();
+    };
+    dialog->m_OnApply = [&]() {
+        save();
+#ifdef _TACTICSPI_H_
+        this->TacticsApplyConfig();
+#endif // _TACTICSPI_H_
+    };
+
+    if( dialog->ShowModal() == wxID_OK ) {
         // OnClose should handle that for us normally but it doesn't seems to do so
         // We must save changes first
-        dialog->SaveDashboardConfig();
+        save();
         m_ArrayOfDashboardWindow.Clear();
         m_ArrayOfDashboardWindow = dialog->m_Config;
 
@@ -2599,6 +2625,14 @@ void dashboard_pi::ShowPreferencesDialog( wxWindow* parent )
         SetToolbarItemState( m_toolbar_item_id, GetDashboardWindowShownCount() != 0 );
     }
     dialog->Destroy();
+}
+
+void dashboard_pi::ShowPreferencesOf( DashboardWindow *window )
+{
+    m_preferencesOf = window;
+    // Of the frame, not of the window: that can be deleted in the dialog
+    ShowPreferencesDialog( m_pauimgr->GetManagedWindow() );
+    m_preferencesOf = NULL;
 }
 
 void dashboard_pi::SetColorScheme( PI_ColorScheme cs )
@@ -2730,6 +2764,13 @@ void dashboard_pi::OnToolbarToolCallback( int id )
     SetToolbarItemState( m_toolbar_item_id, GetDashboardWindowShownCount() != 0/*cnt==0*/);
 #endif // _TACTICSPI_H_
     m_pauimgr->Update();
+#ifdef OWN_TITLE_ROW
+    // The screen may have been turned since the last time
+    for( size_t i = 0; i < m_ArrayOfDashboardWindow.GetCount(); i++ ) {
+        DashboardWindowContainer *cont = m_ArrayOfDashboardWindow.Item( i );
+        if( cont->m_pDashboardWindow && cont->m_bIsVisible ) cont->m_pDashboardWindow->ApplyZoom();
+    }
+#endif
 }
 
 #ifdef _TACTICSPI_H_
@@ -2753,7 +2794,10 @@ void dashboard_pi::UpdateAuiStatus( void )
         wxAuiPaneInfo &pane = m_pauimgr->GetPane( cont->m_pDashboardWindow );
         // Initialize visible state as perspective is loaded now
         cont->m_bIsVisible = ( pane.IsOk() && pane.IsShown() );
-
+#ifdef OWN_TITLE_ROW
+        // The perspective has the size that the window had in the last session
+        if( pane.IsOk() ) cont->m_pDashboardWindow->ApplyZoom();
+#endif
     }
     m_pauimgr->Update();
 
@@ -2769,6 +2813,22 @@ void dashboard_pi::UpdateAuiStatus( void )
 #endif // _TACTICSPI_H_
 }
 
+static void LoadFont(wxFont *font, const wxString& info)
+{
+    if (info.IsEmpty()) return;
+#ifdef __OCPN__ANDROID__
+    // SetNativeFontInfo does nothing there. The text is that of Qt:
+    // family, points, pixels, hint, weight (50: normal, 75: bold), style
+    const wxArrayString parts = wxSplit(info, ',');
+    if (parts.GetCount() < 6 || wxAtoi(parts[1]) <= 0) return;
+    *font = wxFont(wxAtoi(parts[1]), wxFONTFAMILY_SWISS,
+        parts[5] == "0" ? wxFONTSTYLE_NORMAL : wxFONTSTYLE_ITALIC,
+        wxAtoi(parts[4]) > 57 ? wxFONTWEIGHT_BOLD : wxFONTWEIGHT_NORMAL, false, parts[0]);
+#else
+    font->SetNativeFontInfo(info);
+#endif
+}
+
 bool dashboard_pi::LoadConfig( void )
 {
     wxFileConfig *pConf = (wxFileConfig *) m_pconfig;
@@ -2781,13 +2841,13 @@ bool dashboard_pi::LoadConfig( void )
         pConf->Read( _T("Version"), &version, wxEmptyString );
         wxString config;
         pConf->Read( _T("FontTitle"), &config, wxEmptyString );
-        if( !config.IsEmpty() ) g_pFontTitle->SetNativeFontInfo( config );
+        LoadFont( g_pFontTitle, config );
         pConf->Read( _T("FontData"), &config, wxEmptyString );
-        if( !config.IsEmpty() ) g_pFontData->SetNativeFontInfo( config );
+        LoadFont( g_pFontData, config );
         pConf->Read( _T("FontLabel"), &config, wxEmptyString );
-        if( !config.IsEmpty() ) g_pFontLabel->SetNativeFontInfo( config );
+        LoadFont( g_pFontLabel, config );
         pConf->Read( _T("FontSmall"), &config, wxEmptyString );
-        if( !config.IsEmpty() ) g_pFontSmall->SetNativeFontInfo( config );
+        LoadFont( g_pFontSmall, config );
 
         pConf->Read( _T("SpeedometerMax"), &g_iDashSpeedMax, 12 );
         pConf->Read( _T("COGDamp"), &g_iDashCOGDamp, 0);
@@ -2871,6 +2931,11 @@ bool dashboard_pi::LoadConfig( void )
 
                 DashboardWindowContainer *cont = new DashboardWindowContainer( NULL, name, caption, orient, ar );
                 cont->m_bPersVisible = b_persist;
+#ifdef OWN_TITLE_ROW
+                pConf->Read( _T("AndroidZoom"), &cont->m_dZoom, 1.0 );
+                pConf->Read( _T("AndroidAlong"), &cont->m_nAlong, 0 );
+                pConf->Read( _T("AndroidAcross"), &cont->m_nAcross, 0 );
+#endif
 
                 if(b_persist)
                     b_onePersisted = true;
@@ -2924,6 +2989,11 @@ bool dashboard_pi::SaveConfig( void )
             pConf->Write( _T("Caption"), cont->m_sCaption );
             pConf->Write( _T("Orientation"), cont->m_sOrientation );
             pConf->Write( _T("Persistence"), cont->m_bPersVisible );
+#ifdef OWN_TITLE_ROW
+            pConf->Write( _T("AndroidZoom"), cont->m_dZoom );
+            pConf->Write( _T("AndroidAlong"), cont->m_nAlong );
+            pConf->Write( _T("AndroidAcross"), cont->m_nAcross );
+#endif
 
             pConf->Write( _T("InstrumentCount"), (int) cont->m_aInstrumentList.GetCount() );
             for( unsigned int j = 0; j < cont->m_aInstrumentList.GetCount(); j++ )
@@ -2935,14 +3005,9 @@ bool dashboard_pi::SaveConfig( void )
         return false;
 }
 
-void dashboard_pi::ApplyConfig(
-#ifdef _TACTICSPI_H_
-    bool init
-#else
-    void
-#endif // _TACTICSPI_H_
-    )
+void dashboard_pi::ApplyConfig( void )
 {
+    std::vector<DashboardWindow*> resized;
     // Reverse order to handle deletes
     for( size_t i = m_ArrayOfDashboardWindow.GetCount(); i > 0; i-- ) {
         DashboardWindowContainer *cont = m_ArrayOfDashboardWindow.Item( i - 1 );
@@ -2957,144 +3022,6 @@ void dashboard_pi::ApplyConfig(
             m_ArrayOfDashboardWindow.Remove( cont );
             delete cont;
         }
-#ifdef _TACTICSPI_H_
-        else {
-            DashboardWindowContainer *newcont = new DashboardWindowContainer( cont );
-            /*
-              Prepare a new window pane with instruments if first time or if a floating
-              replacement is needed
-            */
-            wxAuiPaneInfo p_cont;
-            bool isDocked = false;
-            if ( !init ) {
-                if ( newcont->m_pDashboardWindow ) {
-                    p_cont = m_pauimgr->GetPane( newcont->m_pDashboardWindow );
-                    if ( p_cont.IsOk() && p_cont.IsDocked() ) {
-                        isDocked = true;
-                    } // then window is in a pane which is docked
-                } // then this is non-init (run-time) and there is a window pane
-            } // then run-time
-            bool addpane = false;
-            if ( init ) {
-                addpane = true;
-            } // in the init we need always a new pane
-            else {
-                if ( !isDocked ) {
-                    if ( cont->m_pDashboardWindow ) {
-                        if( !cont->m_pDashboardWindow->isInstrumentListEqual( newcont->m_aInstrumentList ) ) {
-                            addpane = true;
-                        } // then a change in instruments replacement window is needed, needs a pane
-                        else {
-                            p_cont = m_pauimgr->GetPane( cont->m_pDashboardWindow );
-                            if ( !p_cont.IsOk() ) {
-                                addpane = true;
-                            } // then there is no pane for this window, create one (with a replacement window)
-                        } // else there is no change in the instrument list, check there is a pane
-                    } // then there is an instrument dashboard window
-                    else {
-                        addpane = true;
-                    } // else there is no instrument window
-                } // then not init and an exitisting floating pane
-            } // else not init, study run-time dashboard window
-
-            bool NewDashboardCreated = false;
-            if ( addpane ) {
-                newcont->m_pDashboardWindow = new DashboardWindow(
-                    GetOCPNCanvasWindow(), wxID_ANY,
-                    m_pauimgr, this, orient, (init ? cont : newcont), GetCommonName() );
-                newcont->m_pDashboardWindow->Show( false );
-                newcont->m_pDashboardWindow->SetInstrumentList( newcont->m_aInstrumentList );
-                if ( !init )
-                    newcont->m_sName = MakeName();
-                NewDashboardCreated = true;
-            } // then a pane will be added, create a window for it.
-            /*
-              Position of the frame, initial or existing.
-            */
-            bool vertical = true;
-            if ( orient == wxHORIZONTAL )
-                vertical = false;
-
-            wxPoint position = m_pluginFrame->GetPosition();
-            position.x += 100;
-            position.y += 100;
-            if ( !init && NewDashboardCreated ) {
-                if ( newcont->m_pDashboardWindow ) {
-                    if ( p_cont.IsOk() )
-                        position = p_cont.floating_pos;
-                } // then there is a window in this pane
-            } // then this is a run-time call
-            /*
-              The logic for creating a new window pane is as follows
-              init: always create a new window pane
-              otherwise:
-              -         floating pane: create new one, replace the old one
-              -                        * this is because of suspected resizer bug
-                                         (wxWidgets or Dashboard) when instruments
-                                         are removed and the pane does not shrink
-              -         docked pane:   use existing one since there is no need for
-                                       pane resizing
-            */
-            wxAuiPaneInfo p;
-            if ( init || (!init && !isDocked) ) {
-                if ( addpane ) {
-                    wxSize sz = newcont->m_pDashboardWindow->GetMinSize();
-                    // Mac has a little trouble with initial Layout() sizing...
-#ifdef __WXOSX__
-                    if(sz.x == 0)
-                        sz.IncTo( wxSize( 160, 388) );
-#endif
-                    p = wxAuiPaneInfo().Name( newcont->m_sName ).Caption( newcont->m_sCaption ).CaptionVisible(
-                        false ).TopDockable( !vertical ).BottomDockable( !vertical ).LeftDockable(
-                            false ).RightDockable( vertical ).MinSize( sz ).BestSize( sz ).FloatingSize(
-                                sz ).FloatingPosition( position ).Float().Show( false ).Gripper(false) ;
-                } // then it was necessary to add new pane for init or replacement resizing
-                if ( addpane && !init ) {
-                    newcont->m_bPersVisible = cont->m_bIsVisible;
-                    if ( cont->m_pDashboardWindow ) {
-                        m_pauimgr->DetachPane( cont->m_pDashboardWindow );
-                        cont->m_pDashboardWindow->Close();
-                        cont->m_pDashboardWindow->Destroy();
-                    } // then this is an existing window in an existing window pane, replaced with a new one
-                    m_ArrayOfDashboardWindow.Remove( cont );
-                    m_ArrayOfDashboardWindow.Add( newcont );
-                    m_pauimgr->AddPane( newcont->m_pDashboardWindow, p, position);
-                    newcont->m_pDashboardWindow->Show( newcont->m_bIsVisible );
-                    m_pauimgr->GetPane( newcont->m_pDashboardWindow ).Show( newcont->m_bIsVisible );
-                    m_pauimgr->Update();
-                } // then we have created a pane and it is a replacement of an exiting pane, detach/destroy the old
-                else {
-                    if ( init ) {
-                        m_pauimgr->AddPane( newcont->m_pDashboardWindow, p, position);
-                        newcont->m_pDashboardWindow->Show( newcont->m_bIsVisible );
-                        newcont->m_bPersVisible = newcont->m_bIsVisible;
-                        m_pauimgr->GetPane( newcont->m_pDashboardWindow ).Show( newcont->m_bIsVisible );
-                        cont->m_pDashboardWindow = newcont->m_pDashboardWindow;
-                        m_pauimgr->Update();
-                    } // then a brand new window, register it
-                    else {
-                        m_pauimgr->GetPane( cont->m_pDashboardWindow ).Show( newcont->m_bIsVisible ).Caption( newcont->m_sCaption );
-                        m_pauimgr->Update();
-                        if ( NewDashboardCreated ) {
-                            newcont->m_pDashboardWindow->Close();
-                            newcont->m_pDashboardWindow->Destroy();
-                            newcont->m_pDashboardWindow = NULL;
-                        } // then, just in case, garbage collection
-                    } // no need to do a replacement or to create a new window
-                } // else brand new pane or no action
-            } // else new pane - an initial new one, or a new replacement of a floating pane
-            else {
-                m_pauimgr->GetPane( newcont->m_pDashboardWindow ).Caption( newcont->m_sCaption ).Show( newcont->m_bIsVisible );
-                if( !newcont->m_pDashboardWindow->isInstrumentListEqual( newcont->m_aInstrumentList ) ) {
-                    newcont->m_pDashboardWindow->SetInstrumentList( newcont->m_aInstrumentList );
-                    wxSize sz = newcont->m_pDashboardWindow->GetMinSize();
-                    m_pauimgr->GetPane( newcont->m_pDashboardWindow ).MinSize( sz ).BestSize( sz ).FloatingSize( sz );
-                    m_pauimgr->Update();
-                } // then there is change in the instrument list of a docked pane
-            } // else is non-init run on an existing and docked pane, keep it (no pane resizer bug[?])
-
-        } // else not a deleted window, to be created or recreated
-#else
         else if( !cont->m_pDashboardWindow ) {
             // A new dashboard is created
             cont->m_pDashboardWindow = new DashboardWindow(
@@ -3104,50 +3031,53 @@ void dashboard_pi::ApplyConfig(
                 , GetCommonName()
 #endif // _TACTICSPI_H_
                 );
+            cont->m_pDashboardWindow->Show( false );
             cont->m_pDashboardWindow->SetInstrumentList( cont->m_aInstrumentList );
             bool vertical = orient == wxVERTICAL;
             wxSize sz = cont->m_pDashboardWindow->GetMinSize();
             // Mac has a little trouble with initial Layout() sizing...
 #ifdef __WXOSX__
-            if(sz.x == 0)
-                sz.IncTo( wxSize( 160, 388) );
+            if( sz.x == 0 )
+                sz.IncTo( wxSize( 160, 388 ) );
 #endif
-            wxAuiPaneInfo p = wxAuiPaneInfo().Name( cont->m_sName ).Caption( cont->m_sCaption ).CaptionVisible( false ).TopDockable(
-                !vertical ).BottomDockable( !vertical ).LeftDockable( vertical ).RightDockable( vertical ).MinSize(
-                    sz ).BestSize( sz ).FloatingSize( sz ).FloatingPosition( 100, 100 ).Float().Show( cont->m_bIsVisible ).Gripper(false) ;
-
-            m_pauimgr->AddPane( cont->m_pDashboardWindow, p);
-            //wxAuiPaneInfo().Name( cont->m_sName ).Caption( cont->m_sCaption ).CaptionVisible( false ).TopDockable(
-            // !vertical ).BottomDockable( !vertical ).LeftDockable( vertical ).RightDockable( vertical ).MinSize(
-            // sz ).BestSize( sz ).FloatingSize( sz ).FloatingPosition( 100, 100 ).Float().Show( cont->m_bIsVisible ) );
-        } else {
+            wxPoint position = m_pauimgr->GetManagedWindow()->GetPosition() + wxPoint( 100, 100 );
+            m_pauimgr->AddPane( cont->m_pDashboardWindow,
+                wxAuiPaneInfo().Name( cont->m_sName ).Caption( cont->m_sCaption ).CaptionVisible(
+                    false ).TopDockable( !vertical ).BottomDockable( !vertical ).LeftDockable(
+                        false ).RightDockable( vertical ).MinSize( sz ).BestSize( sz ).FloatingSize(
+                            sz ).FloatingPosition( position ).Float().Show( cont->m_bIsVisible ).Gripper( false ) );
+            resized.push_back( cont->m_pDashboardWindow );
+#ifdef OWN_TITLE_ROW
+            cont->m_pDashboardWindow->ApplyZoom();
+#endif
+        }
+        else {
             wxAuiPaneInfo& pane = m_pauimgr->GetPane( cont->m_pDashboardWindow );
             pane.Caption( cont->m_sCaption ).Show( cont->m_bIsVisible );
             if( !cont->m_pDashboardWindow->isInstrumentListEqual( cont->m_aInstrumentList ) ) {
                 cont->m_pDashboardWindow->SetInstrumentList( cont->m_aInstrumentList );
-                wxSize sz = cont->m_pDashboardWindow->GetMinSize();
-                pane.MinSize( sz ).BestSize( sz ).FloatingSize( sz );
+                resized.push_back( cont->m_pDashboardWindow );
             }
             if( cont->m_pDashboardWindow->GetSizerOrientation() != orient ) {
                 cont->m_pDashboardWindow->ChangePaneOrientation( orient, false );
+                resized.push_back( cont->m_pDashboardWindow );
             }
-        }
-#endif // _TACTICSPI_H_
-    }
-
 #ifdef OWN_TITLE_ROW
-    for( size_t i = 0; i < m_ArrayOfDashboardWindow.GetCount(); i++ ) {
-        DashboardWindowContainer *cont = m_ArrayOfDashboardWindow.Item( i );
-        if( cont->m_pDashboardWindow )
-            cont->m_pDashboardWindow->m_titleRow->SetCaption( cont->m_sCaption );
-    }
+            cont->m_pDashboardWindow->ApplyZoom();
 #endif
+        }
+    }
 
 #ifdef _TACTICSPI_H_
     this->TacticsApplyConfig();
 #endif // _TACTICSPI_H_
 
     m_pauimgr->Update();
+#ifndef OWN_TITLE_ROW
+    // Only now they have a frame, whose caption and borders need room too
+    for( DashboardWindow *window : resized ) window->FitPane();
+    m_pauimgr->Update();
+#endif
     mSOGFilter.setFC(g_iDashSOGDamp ? 1.0 / (2.0*g_iDashSOGDamp) : 0.0);
     mCOGFilter.setFC(g_iDashCOGDamp ? 1.0 / (2.0*g_iDashCOGDamp) : 0.0);
     mCOGFilter.setType(IIRFILTER_TYPE_DEG);
@@ -3203,22 +3133,9 @@ bool dashboard_pi::RenderGLOverlay(wxGLContext *pcontext, PlugIn_ViewPort *vp)
 }
 #endif // _TACTICSPI_H_
 
-// A size for a screen without scaling, in the pixels of this window's screen
-static int ScreenPixels( const wxWindow *window, int size )
-{
-#ifdef __OCPN__ANDROID__
-    return size;
-#else
-    return window->FromDIP( size );
-#endif
-}
-
 // An icon for a list, from the SVG file with this name if there is one
 static wxBitmap ListIcon( const wxString& file, int pixels, const wxBitmap& otherwise )
 {
-#ifdef __OCPN__ANDROID__
-    return otherwise;
-#else
     wxFileName fn;
     fn.SetPath( GetPluginDataDir( "dashboard_tactics_pi" ) );
     fn.AppendDir( _T("data") );
@@ -3230,20 +3147,20 @@ static wxBitmap ListIcon( const wxString& file, int pixels, const wxBitmap& othe
     if ( icon.IsOk() && icon.GetWidth() == pixels && icon.GetHeight() == pixels ) return icon;
     wxImage image = ( icon.IsOk() ? icon : otherwise ).ConvertToImage();
     return wxBitmap( image.Scale( pixels, pixels, wxIMAGE_QUALITY_HIGH ) );
+}
+
+// An icon for a button. On Windows it must tell for which scale it is, or wxWidgets
+// takes it for a small one and enlarges it again.
+static wxBitmap ButtonIcon( wxWindow *window, const wxString& file, const wxBitmap& otherwise )
+{
+    wxBitmap icon = ListIcon( file, ScreenPixels( window, BUTTON_ICON ), otherwise );
+#ifdef __WXMSW__
+    icon.SetScaleFactor( window->GetDPIScaleFactor() );
 #endif
+    return icon;
 }
 
 #ifndef OWN_TITLE_ROW
-// A page of the preferences, which scrolls when it does not fit
-static wxPanel *NewScrolledPage( wxWindow *parent )
-{
-    wxScrolledWindow *page = new wxScrolledWindow( parent, wxID_ANY, wxDefaultPosition,
-        wxDefaultSize, wxTAB_TRAVERSAL | wxHSCROLL | wxVSCROLL );
-    const int step = page->FromDIP( 10 );
-    page->SetScrollRate( step, step );
-    return page;
-}
-
 // As large as the pages need, or as the screen has room for. The user can make it
 // smaller, then the pages scroll.
 static void FitDialog( wxDialog *dialog, wxNotebook *notebook, bool centre )
@@ -3307,14 +3224,13 @@ DashboardPreferencesDialog::DashboardPreferencesDialog(
     this->TacticsPreferencesInit( m_itemNotebook, border_size );
 #endif // _TACTICSPI_H_
 
-    wxPanel *itemPanelNotebook01 = NewScrolledPage( itemNotebook );
+    PrefsPage *prefsPage1 = NewPrefsPage( itemNotebook );
+    wxPanel *itemPanelNotebook01 = PageContents( prefsPage1 );
     wxFlexGridSizer *itemFlexGridSizer01 = new wxFlexGridSizer( 2 );
     itemFlexGridSizer01->AddGrowableCol( 1 );
-#ifndef OWN_TITLE_ROW
     itemFlexGridSizer01->AddGrowableRow( 0 );
-#endif
     itemPanelNotebook01->SetSizer( itemFlexGridSizer01 );
-    itemNotebook->AddPage( itemPanelNotebook01,
+    itemNotebook->AddPage( prefsPage1,
 #ifdef _TACTICSPI_H_
                            commonName
 #else
@@ -3327,7 +3243,7 @@ DashboardPreferencesDialog::DashboardPreferencesDialog(
 
     const int icon32 = ScreenPixels( this, 32 ), icon20 = ScreenPixels( this, 20 );
     wxImageList *imglist1 = new wxImageList( icon32, icon32, true, 1);
-    imglist1->Add( ListIcon( wxEmptyString, icon32,
+    imglist1->Add( ListIcon( _T("Dashboard_Tactics_panel.svg"), icon32,
 #ifdef _TACTICSPI_H_
         *_img_dashboard_tactics_pi
 #else
@@ -3335,7 +3251,7 @@ DashboardPreferencesDialog::DashboardPreferencesDialog(
 #endif // _TACTICSPI_H_
         ) );
 
-    m_pListCtrlDashboards = new wxListCtrl(
+    m_pListCtrlDashboards = new NameList(
         itemPanelNotebook01, wxID_ANY, wxDefaultPosition,
         wxSize( ScreenPixels( this, 50 ), ScreenPixels( this, 200 ) ), wxLC_REPORT | wxLC_NO_HEADER | wxLC_SINGLE_SEL );
     m_pListCtrlDashboards->AssignImageList( imglist1, wxIMAGE_LIST_SMALL );
@@ -3350,13 +3266,13 @@ DashboardPreferencesDialog::DashboardPreferencesDialog(
     wxBoxSizer *itemBoxSizer02 = new wxBoxSizer( wxHORIZONTAL );
     itemBoxSizer01->Add( itemBoxSizer02 );
 
-    m_pButtonAddDashboard = new wxBitmapButton( itemPanelNotebook01, wxID_ANY, *_img_plus,
-                                                wxDefaultPosition, wxDefaultSize );
+    m_pButtonAddDashboard = new wxBitmapButton( itemPanelNotebook01, wxID_ANY,
+                                                ButtonIcon( this, _T("plus.svg"), *_img_plus ), wxDefaultPosition, wxDefaultSize );
     itemBoxSizer02->Add( m_pButtonAddDashboard, 0, wxALIGN_CENTER, 2 );
     m_pButtonAddDashboard->Connect( wxEVT_COMMAND_BUTTON_CLICKED,
                                     wxCommandEventHandler(DashboardPreferencesDialog::OnDashboardAdd), NULL, this );
-    m_pButtonDeleteDashboard = new wxBitmapButton( itemPanelNotebook01, wxID_ANY, *_img_minus,
-                                                   wxDefaultPosition, wxDefaultSize );
+    m_pButtonDeleteDashboard = new wxBitmapButton( itemPanelNotebook01, wxID_ANY,
+                                                   ButtonIcon( this, _T("minus.svg"), *_img_minus ), wxDefaultPosition, wxDefaultSize );
     itemBoxSizer02->Add( m_pButtonDeleteDashboard, 0, wxALIGN_CENTER, 2 );
     m_pButtonDeleteDashboard->Connect( wxEVT_COMMAND_BUTTON_CLICKED,
                                        wxCommandEventHandler(DashboardPreferencesDialog::OnDashboardDelete), NULL, this );
@@ -3368,40 +3284,33 @@ DashboardPreferencesDialog::DashboardPreferencesDialog(
     wxBoxSizer* itemBoxSizer03 = new wxBoxSizer( wxVERTICAL );
     m_pPanelDashboard->SetSizer( itemBoxSizer03 );
 
-    wxStaticBox* itemStaticBox02 = new wxStaticBox( m_pPanelDashboard, wxID_ANY,
-#ifdef _TACTICSPI_H_
-                                                    commonName
-#else
-                                                    _("Dashboard")
-#endif // _TACTICSPI_H_
-        );
-    wxStaticBoxSizer* itemStaticBoxSizer02 = new wxStaticBoxSizer( itemStaticBox02, wxHORIZONTAL );
+    wxStaticBox* itemStaticBox02 = new wxStaticBox( m_pPanelDashboard, wxID_ANY, _("Instrument Cluster") );
+    wxStaticBoxSizer* itemStaticBoxSizer02 = new wxStaticBoxSizer( itemStaticBox02, wxVERTICAL );
     itemBoxSizer03->Add( itemStaticBoxSizer02, 0, wxEXPAND | wxALL, border_size );
     wxFlexGridSizer *itemFlexGridSizer = new wxFlexGridSizer( 2 );
     itemFlexGridSizer->AddGrowableCol( 1 );
-    itemStaticBoxSizer02->Add( itemFlexGridSizer, 1, wxEXPAND | wxALL, 0 );
 
     m_pCheckBoxIsVisible = new wxCheckBox( m_pPanelDashboard, wxID_ANY, _("show this dashboard"),
                                            wxDefaultPosition, wxDefaultSize, 0 );
-    itemFlexGridSizer->Add( m_pCheckBoxIsVisible, 0, wxEXPAND | wxALL, border_size );
-    wxStaticText *itemDummy01 = new wxStaticText( m_pPanelDashboard, wxID_ANY, _T("") );
-    itemFlexGridSizer->Add( itemDummy01, 0, wxEXPAND | wxALL, border_size );
+    // Not in the grid: its long text would move the values to the right
+    itemStaticBoxSizer02->Add( m_pCheckBoxIsVisible, 0, wxEXPAND | wxALL, border_size );
+    itemStaticBoxSizer02->Add( itemFlexGridSizer, 0, wxEXPAND | wxALL, 0 );
 
     wxStaticText* itemStaticText01 = new wxStaticText( m_pPanelDashboard, wxID_ANY, _("Caption:"),
                                                        wxDefaultPosition, wxDefaultSize, 0 );
-    itemFlexGridSizer->Add( itemStaticText01, 0, wxEXPAND | wxALL, border_size );
+    itemFlexGridSizer->Add( itemStaticText01, 0, wxALIGN_CENTER_VERTICAL | wxALL, border_size );
     m_pTextCtrlCaption = new wxTextCtrl( m_pPanelDashboard, wxID_ANY, _T(""), wxDefaultPosition,
                                          wxDefaultSize );
-    itemFlexGridSizer->Add( m_pTextCtrlCaption, 0, wxEXPAND | wxALL, border_size );
+    itemFlexGridSizer->Add( m_pTextCtrlCaption, 0, wxALIGN_CENTER_VERTICAL | wxALL, border_size );
 
     wxStaticText* itemStaticText02 = new wxStaticText( m_pPanelDashboard, wxID_ANY,
                                                        _("Orientation:"), wxDefaultPosition, wxDefaultSize, 0 );
-    itemFlexGridSizer->Add( itemStaticText02, 0, wxEXPAND | wxALL, border_size );
+    itemFlexGridSizer->Add( itemStaticText02, 0, wxALIGN_CENTER_VERTICAL | wxALL, border_size );
     m_pChoiceOrientation = new wxChoice( m_pPanelDashboard, wxID_ANY, wxDefaultPosition,
-                                         wxSize( ScreenPixels( this, 120 ), -1 ) );
+                                         wxDefaultSize );
     m_pChoiceOrientation->Append( _("Vertical") );
     m_pChoiceOrientation->Append( _("Horizontal") );
-    itemFlexGridSizer->Add( m_pChoiceOrientation, 0, wxALIGN_RIGHT | wxALL, border_size );
+    itemFlexGridSizer->Add( m_pChoiceOrientation, 0, wxALIGN_CENTER_VERTICAL | wxALL, border_size );
 
     wxImageList *imglist = new wxImageList( icon20, icon20, true, 2 );
     imglist->Add( ListIcon( _T("instrument.svg"), icon20, *_img_instrument ) );
@@ -3411,9 +3320,10 @@ DashboardPreferencesDialog::DashboardPreferencesDialog(
     wxStaticBoxSizer* itemStaticBoxSizer03 = new wxStaticBoxSizer( itemStaticBox03, wxHORIZONTAL );
     itemBoxSizer03->Add( itemStaticBoxSizer03, 1, wxEXPAND | wxALL, border_size );
 
-    m_pListCtrlInstruments = new wxListCtrl( m_pPanelDashboard, wxID_ANY, wxDefaultPosition,
-                                             wxSize( -1, ScreenPixels( this, 200 ) ), wxLC_REPORT | wxLC_NO_HEADER | wxLC_SINGLE_SEL );
-    itemStaticBoxSizer03->Add( m_pListCtrlInstruments, 1, wxEXPAND | wxALL, border_size );
+    m_pListCtrlInstruments = new NameList( m_pPanelDashboard, wxID_ANY, wxDefaultPosition,
+                                             wxSize( ScreenPixels( this, 160 ), ScreenPixels( this, 200 ) ), wxLC_REPORT | wxLC_NO_HEADER | wxLC_SINGLE_SEL );
+    // Not all of the room: the names are not that long
+    itemStaticBoxSizer03->Add( m_pListCtrlInstruments, 3, wxEXPAND | wxALL, border_size );
     m_pListCtrlInstruments->AssignImageList( imglist, wxIMAGE_LIST_SMALL );
     m_pListCtrlInstruments->InsertColumn( 0, _("Instruments") );
     m_pListCtrlInstruments->Connect( wxEVT_COMMAND_LIST_ITEM_SELECTED,
@@ -3424,7 +3334,7 @@ DashboardPreferencesDialog::DashboardPreferencesDialog(
     wxBoxSizer* itemBoxSizer04 = new wxBoxSizer( wxVERTICAL );
     itemStaticBoxSizer03->Add( itemBoxSizer04, 0, wxALIGN_TOP | wxALL, border_size );
     m_pButtonAdd = new wxButton( m_pPanelDashboard, wxID_ANY, _("Add"), wxDefaultPosition,
-                                 wxSize( 20, -1 ) );
+                                 wxDefaultSize );
     itemBoxSizer04->Add( m_pButtonAdd, 0, wxEXPAND | wxALL, border_size );
     m_pButtonAdd->Connect( wxEVT_COMMAND_BUTTON_CLICKED,
                            wxCommandEventHandler(DashboardPreferencesDialog::OnInstrumentAdd), NULL, this );
@@ -3437,11 +3347,11 @@ DashboardPreferencesDialog::DashboardPreferencesDialog(
        wxCommandEventHandler(DashboardPreferencesDialog::OnInstrumentEdit), NULL, this );
     */
     m_pButtonDelete = new wxButton( m_pPanelDashboard, wxID_ANY, _("Delete"), wxDefaultPosition,
-                                    wxSize( 20, -1 ) );
+                                    wxDefaultSize );
     itemBoxSizer04->Add( m_pButtonDelete, 0, wxEXPAND | wxALL, border_size );
     m_pButtonDelete->Connect( wxEVT_COMMAND_BUTTON_CLICKED,
                               wxCommandEventHandler(DashboardPreferencesDialog::OnInstrumentDelete), NULL, this );
-    itemBoxSizer04->AddSpacer( 10 );
+    itemBoxSizer04->AddSpacer( ScreenPixels( this, 10 ) );
     m_pButtonUp = new wxButton( m_pPanelDashboard, wxID_ANY, _("Up"), wxDefaultPosition,
                                 wxDefaultSize );
     itemBoxSizer04->Add( m_pButtonUp, 0, wxEXPAND | wxALL, border_size );
@@ -3450,13 +3360,15 @@ DashboardPreferencesDialog::DashboardPreferencesDialog(
     m_pButtonDown = new wxButton( m_pPanelDashboard, wxID_ANY, _("Down"), wxDefaultPosition,
                                   wxDefaultSize );
     itemBoxSizer04->Add( m_pButtonDown, 0, wxEXPAND | wxALL, border_size );
+    itemStaticBoxSizer03->AddStretchSpacer( 1 );
     m_pButtonDown->Connect( wxEVT_COMMAND_BUTTON_CLICKED,
                             wxCommandEventHandler(DashboardPreferencesDialog::OnInstrumentDown), NULL, this );
 
-    wxPanel *itemPanelNotebook02 = NewScrolledPage( itemNotebook );
+    PrefsPage *prefsPage2 = NewPrefsPage( itemNotebook );
+    wxPanel *itemPanelNotebook02 = PageContents( prefsPage2 );
     wxBoxSizer* itemBoxSizer05 = new wxBoxSizer( wxVERTICAL );
     itemPanelNotebook02->SetSizer( itemBoxSizer05 );
-    itemNotebook->AddPage( itemPanelNotebook02, _("Appearance") );
+    itemNotebook->AddPage( prefsPage2, _("Appearance") );
 
     wxStaticBox* itemStaticBox01 = new wxStaticBox( itemPanelNotebook02, wxID_ANY, _("Fonts") );
     wxStaticBoxSizer* itemStaticBoxSizer01 = new wxStaticBoxSizer( itemStaticBox01, wxHORIZONTAL );
@@ -3464,30 +3376,26 @@ DashboardPreferencesDialog::DashboardPreferencesDialog(
     wxFlexGridSizer *itemFlexGridSizer03 = new wxFlexGridSizer( 2 );
     itemFlexGridSizer03->AddGrowableCol( 1 );
     itemStaticBoxSizer01->Add( itemFlexGridSizer03, 1, wxEXPAND | wxALL, 0 );
-    wxStaticText* itemStaticText04 = new wxStaticText( itemPanelNotebook02, wxID_ANY, _("Title:"),
+    wxStaticText* itemStaticText04 = new wxStaticText( itemPanelNotebook02, wxID_ANY, _("Instrument Title:"),
                                                        wxDefaultPosition, wxDefaultSize, 0 );
-    itemFlexGridSizer03->Add( itemStaticText04, 0, wxEXPAND | wxALL, border_size );
-    m_pFontPickerTitle = new wxFontPickerCtrl( itemPanelNotebook02, wxID_ANY, *g_pFontTitle,
-                                               wxDefaultPosition, wxDefaultSize );
-    itemFlexGridSizer03->Add( m_pFontPickerTitle, 0, wxALIGN_RIGHT | wxALL, 0 );
-    wxStaticText* itemStaticText05 = new wxStaticText( itemPanelNotebook02, wxID_ANY, _("Data:"),
+    itemFlexGridSizer03->Add( itemStaticText04, 0, wxALIGN_CENTER_VERTICAL | wxALL, border_size );
+    m_pFontPickerTitle = NewFontPicker( itemPanelNotebook02, *g_pFontTitle );
+    itemFlexGridSizer03->Add( m_pFontPickerTitle, 0, wxALIGN_CENTER_VERTICAL | wxALL, border_size );
+    wxStaticText* itemStaticText05 = new wxStaticText( itemPanelNotebook02, wxID_ANY, _("Digital Data:"),
                                                        wxDefaultPosition, wxDefaultSize, 0 );
-    itemFlexGridSizer03->Add( itemStaticText05, 0, wxEXPAND | wxALL, border_size );
-    m_pFontPickerData = new wxFontPickerCtrl( itemPanelNotebook02, wxID_ANY, *g_pFontData,
-                                              wxDefaultPosition, wxDefaultSize );
-    itemFlexGridSizer03->Add( m_pFontPickerData, 0, wxALIGN_RIGHT | wxALL, 0 );
-    wxStaticText* itemStaticText06 = new wxStaticText( itemPanelNotebook02, wxID_ANY, _("Label:"),
+    itemFlexGridSizer03->Add( itemStaticText05, 0, wxALIGN_CENTER_VERTICAL | wxALL, border_size );
+    m_pFontPickerData = NewFontPicker( itemPanelNotebook02, *g_pFontData );
+    itemFlexGridSizer03->Add( m_pFontPickerData, 0, wxALIGN_CENTER_VERTICAL | wxALL, border_size );
+    wxStaticText* itemStaticText06 = new wxStaticText( itemPanelNotebook02, wxID_ANY, _("Analog Data:"),
                                                        wxDefaultPosition, wxDefaultSize, 0 );
-    itemFlexGridSizer03->Add( itemStaticText06, 0, wxEXPAND | wxALL, border_size );
-    m_pFontPickerLabel = new wxFontPickerCtrl( itemPanelNotebook02, wxID_ANY, *g_pFontLabel,
-                                               wxDefaultPosition, wxDefaultSize );
-    itemFlexGridSizer03->Add( m_pFontPickerLabel, 0, wxALIGN_RIGHT | wxALL, 0 );
-    wxStaticText* itemStaticText07 = new wxStaticText( itemPanelNotebook02, wxID_ANY, _("Small:"),
+    itemFlexGridSizer03->Add( itemStaticText06, 0, wxALIGN_CENTER_VERTICAL | wxALL, border_size );
+    m_pFontPickerLabel = NewFontPicker( itemPanelNotebook02, *g_pFontLabel );
+    itemFlexGridSizer03->Add( m_pFontPickerLabel, 0, wxALIGN_CENTER_VERTICAL | wxALL, border_size );
+    wxStaticText* itemStaticText07 = new wxStaticText( itemPanelNotebook02, wxID_ANY, _("Dial Numbers:"),
                                                        wxDefaultPosition, wxDefaultSize, 0 );
-    itemFlexGridSizer03->Add( itemStaticText07, 0, wxEXPAND | wxALL, border_size );
-    m_pFontPickerSmall = new wxFontPickerCtrl( itemPanelNotebook02, wxID_ANY, *g_pFontSmall,
-                                               wxDefaultPosition, wxDefaultSize );
-    itemFlexGridSizer03->Add( m_pFontPickerSmall, 0, wxALIGN_RIGHT | wxALL, 0 );
+    itemFlexGridSizer03->Add( itemStaticText07, 0, wxALIGN_CENTER_VERTICAL | wxALL, border_size );
+    m_pFontPickerSmall = NewFontPicker( itemPanelNotebook02, *g_pFontSmall );
+    itemFlexGridSizer03->Add( m_pFontPickerSmall, 0, wxALIGN_CENTER_VERTICAL | wxALL, border_size );
     //      wxColourPickerCtrl
 
     wxStaticBox* itemStaticBox04 = new wxStaticBox( itemPanelNotebook02, wxID_ANY, _("Units, Ranges, Formats") );
@@ -3498,25 +3406,25 @@ DashboardPreferencesDialog::DashboardPreferencesDialog(
     itemStaticBoxSizer04->Add( itemFlexGridSizer04, 1, wxEXPAND | wxALL, 0 );
     wxStaticText* itemStaticText08 = new wxStaticText( itemPanelNotebook02, wxID_ANY, _("Speedometer max value:"),
                                                        wxDefaultPosition, wxDefaultSize, 0 );
-    itemFlexGridSizer04->Add( itemStaticText08, 0, wxEXPAND | wxALL, border_size );
-    m_pSpinSpeedMax = new wxSpinCtrl( itemPanelNotebook02, wxID_ANY, wxEmptyString, wxDefaultPosition, wxDefaultSize, wxSP_ARROW_KEYS, 10, 100, g_iDashSpeedMax );
-    itemFlexGridSizer04->Add( m_pSpinSpeedMax, 0, wxALIGN_RIGHT | wxALL, 0 );
+    itemFlexGridSizer04->Add( itemStaticText08, 0, wxALIGN_CENTER_VERTICAL | wxALL, border_size );
+    m_pSpinSpeedMax = new NumberField( itemPanelNotebook02, 10, 100, g_iDashSpeedMax );
+    itemFlexGridSizer04->Add( m_pSpinSpeedMax, 0, wxALIGN_CENTER_VERTICAL | wxALL, border_size );
 
-    wxStaticText* itemStaticText10 = new wxStaticText( itemPanelNotebook02, wxID_ANY, _("Speed Over Ground Damping Factor:"),
+    wxStaticText* itemStaticText10 = new wxStaticText( itemPanelNotebook02, wxID_ANY, _("SOG Damping Factor:"),
                                                        wxDefaultPosition, wxDefaultSize, 0);
-    itemFlexGridSizer04->Add(itemStaticText10, 0, wxEXPAND | wxALL, border_size);
-    m_pSpinSOGDamp = new wxSpinCtrl(itemPanelNotebook02, wxID_ANY, wxEmptyString, wxDefaultPosition, wxDefaultSize, wxSP_ARROW_KEYS, 0, 100, g_iDashSOGDamp);
-    itemFlexGridSizer04->Add(m_pSpinSOGDamp, 0, wxALIGN_RIGHT | wxALL, 0);
+    itemFlexGridSizer04->Add(itemStaticText10, 0, wxALIGN_CENTER_VERTICAL | wxALL, border_size);
+    m_pSpinSOGDamp = new NumberField( itemPanelNotebook02, 0, 100, g_iDashSOGDamp );
+    itemFlexGridSizer04->Add(m_pSpinSOGDamp, 0, wxALIGN_CENTER_VERTICAL | wxALL, border_size);
 
     wxStaticText* itemStaticText11 = new wxStaticText( itemPanelNotebook02, wxID_ANY, _("COG Damping Factor:"),
                                                        wxDefaultPosition, wxDefaultSize, 0);
-    itemFlexGridSizer04->Add(itemStaticText11, 0, wxEXPAND | wxALL, border_size);
-    m_pSpinCOGDamp = new wxSpinCtrl(itemPanelNotebook02, wxID_ANY, wxEmptyString, wxDefaultPosition, wxDefaultSize, wxSP_ARROW_KEYS, 0, 100, g_iDashCOGDamp);
-    itemFlexGridSizer04->Add(m_pSpinCOGDamp, 0, wxALIGN_RIGHT | wxALL, 0);
+    itemFlexGridSizer04->Add(itemStaticText11, 0, wxALIGN_CENTER_VERTICAL | wxALL, border_size);
+    m_pSpinCOGDamp = new NumberField( itemPanelNotebook02, 0, 100, g_iDashCOGDamp );
+    itemFlexGridSizer04->Add(m_pSpinCOGDamp, 0, wxALIGN_CENTER_VERTICAL | wxALL, border_size);
 
     wxStaticText* itemStaticText12 = new wxStaticText( itemPanelNotebook02, wxID_ANY, _( "Local Time Offset From UTC:" ),
                                                        wxDefaultPosition, wxDefaultSize, 0 );
-    itemFlexGridSizer04->Add( itemStaticText12, 0, wxEXPAND | wxALL, border_size );
+    itemFlexGridSizer04->Add( itemStaticText12, 0, wxALIGN_CENTER_VERTICAL | wxALL, border_size );
     wxString m_UTCOffsetChoices[] = {
         _T( "-12:00" ), _T( "-11:30" ), _T( "-11:00" ), _T( "-10:30" ), _T( "-10:00" ), _T( "-09:30" ),
         _T( "-09:00" ), _T( "-08:30" ), _T( "-08:00" ), _T( "-07:30" ), _T( "-07:00" ), _T( "-06:30" ),
@@ -3531,28 +3439,30 @@ DashboardPreferencesDialog::DashboardPreferencesDialog(
     int m_UTCOffsetNChoices = sizeof( m_UTCOffsetChoices ) / sizeof( wxString );
     m_pChoiceUTCOffset = new wxChoice( itemPanelNotebook02, wxID_ANY, wxDefaultPosition, wxDefaultSize, m_UTCOffsetNChoices, m_UTCOffsetChoices, 0 );
     m_pChoiceUTCOffset->SetSelection( g_iUTCOffset + 24 );
-    itemFlexGridSizer04->Add( m_pChoiceUTCOffset, 0, wxALIGN_RIGHT | wxALL, 0 );
+    itemFlexGridSizer04->Add( m_pChoiceUTCOffset, 0, wxALIGN_CENTER_VERTICAL | wxALL, border_size );
 
     wxStaticText* itemStaticText09 = new wxStaticText( itemPanelNotebook02, wxID_ANY, _("Boat speed units:"),
                                                        wxDefaultPosition, wxDefaultSize, 0 );
-    itemFlexGridSizer04->Add( itemStaticText09, 0, wxEXPAND | wxALL, border_size );
-    wxString m_SpeedUnitChoices[] = { _("Honor OpenCPN settings"), _("Kts"), _("mph"), _("km/h"), _("m/s") };
+    itemFlexGridSizer04->Add( itemStaticText09, 0, wxALIGN_CENTER_VERTICAL | wxALL, border_size );
+    wxString m_SpeedUnitChoices[] = { _T("OpenCPN"), _("Kts"), _("mph"), _("km/h"), _("m/s") };
     int m_SpeedUnitNChoices = sizeof( m_SpeedUnitChoices ) / sizeof( wxString );
     m_pChoiceSpeedUnit = new wxChoice( itemPanelNotebook02, wxID_ANY, wxDefaultPosition, wxDefaultSize, m_SpeedUnitNChoices, m_SpeedUnitChoices, 0 );
+    m_pChoiceSpeedUnit->SetToolTip( _T("OpenCPN: ") + _("Honor OpenCPN settings") );
     m_pChoiceSpeedUnit->SetSelection( g_iDashSpeedUnit + 1 );
-    itemFlexGridSizer04->Add( m_pChoiceSpeedUnit, 0, wxALIGN_RIGHT | wxALL, 0 );
+    itemFlexGridSizer04->Add( m_pChoiceSpeedUnit, 0, wxALIGN_CENTER_VERTICAL | wxALL, border_size );
 
     wxStaticText* itemStaticTextDepthU = new wxStaticText( itemPanelNotebook02, wxID_ANY, _("Depth units:"),
                                                            wxDefaultPosition, wxDefaultSize, 0 );
-    itemFlexGridSizer04->Add( itemStaticTextDepthU, 0, wxEXPAND | wxALL, border_size );
+    itemFlexGridSizer04->Add( itemStaticTextDepthU, 0, wxALIGN_CENTER_VERTICAL | wxALL, border_size );
     wxString m_DepthUnitChoices[] = { _("Meters"), _("Feet"), _("Fathoms"), _("Inches"), _("Centimeters") };
     int m_DepthUnitNChoices = sizeof( m_DepthUnitChoices ) / sizeof( wxString );
     m_pChoiceDepthUnit = new wxChoice( itemPanelNotebook02, wxID_ANY, wxDefaultPosition, wxDefaultSize, m_DepthUnitNChoices, m_DepthUnitChoices, 0 );
     m_pChoiceDepthUnit->SetSelection( g_iDashDepthUnit - 3);
-    itemFlexGridSizer04->Add( m_pChoiceDepthUnit, 0, wxALIGN_RIGHT | wxALL, 0 );
+    itemFlexGridSizer04->Add( m_pChoiceDepthUnit, 0, wxALIGN_CENTER_VERTICAL | wxALL, border_size );
     wxString dMess = wxString::Format(_("Depth Offset (%s):"),m_DepthUnitChoices[g_iDashDepthUnit-3]);
     wxStaticText* itemStaticDepthO = new wxStaticText(itemPanelNotebook02, wxID_ANY, dMess,
                                                       wxDefaultPosition, wxDefaultSize, 0);
+    m_offsetUnit = g_iDashDepthUnit;
     double DepthOffset;
     switch (g_iDashDepthUnit - 3) {
     case 1:
@@ -3570,37 +3480,38 @@ DashboardPreferencesDialog::DashboardPreferencesDialog(
     default:
         DepthOffset = g_dDashDBTOffset;
     }
-    itemFlexGridSizer04->Add(itemStaticDepthO, 0, wxEXPAND | wxALL, border_size);
-    m_pSpinDBTOffset = new wxSpinCtrlDouble(itemPanelNotebook02, wxID_ANY, wxEmptyString, wxDefaultPosition, wxDefaultSize, wxSP_ARROW_KEYS, -100, 100, DepthOffset, 0.1);
-    itemFlexGridSizer04->Add(m_pSpinDBTOffset, 0, wxALIGN_RIGHT | wxALL, 0);
+    itemFlexGridSizer04->Add(itemStaticDepthO, 0, wxALIGN_CENTER_VERTICAL | wxALL, border_size);
+    m_pSpinDBTOffset = new NumberField( itemPanelNotebook02, -100, 100, DepthOffset, 0.1, 1 );
+    itemFlexGridSizer04->Add(m_pSpinDBTOffset, 0, wxALIGN_CENTER_VERTICAL | wxALL, border_size);
 
     wxStaticText* itemStaticText0b = new wxStaticText( itemPanelNotebook02, wxID_ANY, _("Distance units:"),
                                                        wxDefaultPosition, wxDefaultSize, 0 );
-    itemFlexGridSizer04->Add( itemStaticText0b, 0, wxEXPAND | wxALL, border_size );
-    wxString m_DistanceUnitChoices[] = { _("Honor OpenCPN settings"), _("Nautical miles"), _("Statute miles"), _("Kilometers"), _("Meters") };
+    itemFlexGridSizer04->Add( itemStaticText0b, 0, wxALIGN_CENTER_VERTICAL | wxALL, border_size );
+    wxString m_DistanceUnitChoices[] = { _T("OpenCPN"), _("Nautical miles"), _("Statute miles"), _("Kilometers"), _("Meters") };
     int m_DistanceUnitNChoices = sizeof( m_DistanceUnitChoices ) / sizeof( wxString );
     m_pChoiceDistanceUnit = new wxChoice( itemPanelNotebook02, wxID_ANY, wxDefaultPosition, wxDefaultSize, m_DistanceUnitNChoices, m_DistanceUnitChoices, 0 );
+    m_pChoiceDistanceUnit->SetToolTip( _T("OpenCPN: ") + _("Honor OpenCPN settings") );
     m_pChoiceDistanceUnit->SetSelection( g_iDashDistanceUnit + 1 );
-    itemFlexGridSizer04->Add( m_pChoiceDistanceUnit, 0, wxALIGN_RIGHT | wxALL, 0 );
+    itemFlexGridSizer04->Add( m_pChoiceDistanceUnit, 0, wxALIGN_CENTER_VERTICAL | wxALL, border_size );
 
     wxStaticText* itemStaticText0a = new wxStaticText( itemPanelNotebook02, wxID_ANY, _("Wind speed units:"),
                                                        wxDefaultPosition, wxDefaultSize, 0 );
-    itemFlexGridSizer04->Add( itemStaticText0a, 0, wxEXPAND | wxALL, border_size );
+    itemFlexGridSizer04->Add( itemStaticText0a, 0, wxALIGN_CENTER_VERTICAL | wxALL, border_size );
     wxString m_WSpeedUnitChoices[] = { _("Kts"), _("mph"), _("km/h"), _("m/s") };
     int m_WSpeedUnitNChoices = sizeof( m_WSpeedUnitChoices ) / sizeof( wxString );
     m_pChoiceWindSpeedUnit = new wxChoice( itemPanelNotebook02, wxID_ANY, wxDefaultPosition, wxDefaultSize, m_WSpeedUnitNChoices, m_WSpeedUnitChoices, 0 );
     m_pChoiceWindSpeedUnit->SetSelection( g_iDashWindSpeedUnit );
-    itemFlexGridSizer04->Add( m_pChoiceWindSpeedUnit, 0, wxALIGN_RIGHT | wxALL, 0 );
+    itemFlexGridSizer04->Add( m_pChoiceWindSpeedUnit, 0, wxALIGN_CENTER_VERTICAL | wxALL, border_size );
 
 #ifdef _TACTICSPI_H_
     wxStaticText* itemStaticText0c = new wxStaticText( itemPanelNotebook02, wxID_ANY, _("Temperature units:"),
                                                        wxDefaultPosition, wxDefaultSize, 0 );
-    itemFlexGridSizer04->Add( itemStaticText0c, 0, wxEXPAND | wxALL, border_size );
+    itemFlexGridSizer04->Add( itemStaticText0c, 0, wxALIGN_CENTER_VERTICAL | wxALL, border_size );
     wxString m_TempUnitChoices[] = { _("Celsius"), _("Fahrenheit") };
     int m_TempUnitNChoices = sizeof( m_TempUnitChoices ) / sizeof( wxString );
     m_pChoiceTemperatureUnit = new wxChoice( itemPanelNotebook02, wxID_ANY, wxDefaultPosition, wxDefaultSize, m_TempUnitNChoices, m_TempUnitChoices, 0 );
     m_pChoiceTemperatureUnit->SetSelection( g_iDashTemperatureUnit );
-    itemFlexGridSizer04->Add( m_pChoiceTemperatureUnit, 0, wxALIGN_RIGHT | wxALL, 0 );
+    itemFlexGridSizer04->Add( m_pChoiceTemperatureUnit, 0, wxALIGN_CENTER_VERTICAL | wxALL, border_size );
 #endif // _TACTICSPI_H_
 
     //////////////////////////////////////////////////////////////
@@ -3608,7 +3519,17 @@ DashboardPreferencesDialog::DashboardPreferencesDialog(
     this->TacticsPreferencesPanel();
 #endif // _TACTICSPI_H_
 
-    wxStdDialogButtonSizer* DialogButtonSizer = CreateStdDialogButtonSizer( wxOK | wxCANCEL );
+    // Not CreateStdDialogButtonSizer: that has the buttons in place already, and
+    // another Realize() would add them twice
+    wxStdDialogButtonSizer* DialogButtonSizer = new wxStdDialogButtonSizer();
+    wxButton* buttonOK = new wxButton( this, wxID_OK );
+    DialogButtonSizer->AddButton( buttonOK );
+    DialogButtonSizer->AddButton( new wxButton( this, wxID_CANCEL ) );
+    wxButton* buttonApply = new wxButton( this, wxID_APPLY );
+    DialogButtonSizer->AddButton( buttonApply );
+    buttonApply->Bind( wxEVT_BUTTON, [this]( wxCommandEvent& ) { if( m_OnApply ) m_OnApply(); } );
+    DialogButtonSizer->Realize();
+    buttonOK->SetDefault();
     itemBoxSizerMainPanel->Add( DialogButtonSizer, 0, wxALIGN_RIGHT | wxALL, 5 );
 
     curSel = -1;
@@ -3619,18 +3540,36 @@ DashboardPreferencesDialog::DashboardPreferencesDialog(
     }
     m_pListCtrlDashboards->SetColumnWidth( 0, wxLIST_AUTOSIZE );
 
+    auto alignValues = [this]() {
+        SameWidth( { m_pChoiceOrientation, m_pTextCtrlCaption }, true );
+        SameWidth( { m_pSpinSpeedMax, m_pSpinSOGDamp, m_pSpinCOGDamp, m_pSpinDBTOffset } );
+        SameWidth( { m_pChoiceUTCOffset, m_pChoiceSpeedUnit, m_pChoiceDepthUnit,
+                     m_pChoiceDistanceUnit, m_pChoiceWindSpeedUnit, m_pChoiceTemperatureUnit } );
+    };
+#ifdef OWN_TITLE_ROW
+    // Lists that show some lines and whole names at this size of text
+    const int h = android_dialog::LineHeight();
+    m_pListCtrlDashboards->SetMinSize( wxSize( icon32 + h, 10 * h ) );
+    m_pListCtrlInstruments->SetMinSize( wxSize( 11 * h, 10 * h ) );
+    android_dialog::SetUpDialog( this, { prefsPage1, prefsPage2, m_performancePage }, alignValues );
+#else
+    alignValues();
+    FitDialog( this, itemNotebook, pos == wxDefaultPosition );
+    DimDialog( this );
+#endif
+
+    // Without a choice everything on the first page is disabled
+    if( m_Config.GetCount() > 0 )
+        m_pListCtrlDashboards->SetItemState( 0, wxLIST_STATE_SELECTED, wxLIST_STATE_SELECTED );
     UpdateDashboardButtonsState();
     UpdateButtonsState();
-#ifndef OWN_TITLE_ROW
-    FitDialog( this, itemNotebook, pos == wxDefaultPosition );
-#else
-    SetMinSize( wxSize( 450, -1 ) );
-    Fit();
-    if ( pos == wxDefaultPosition )
-        Center();
-    AddDialogTitleRow(this, wxSize(110 * GetCharWidth(), 40 * GetCharHeight()));
-#endif
-    DimDialog( this );
+}
+
+void DashboardPreferencesDialog::SelectDashboard( DashboardWindow *window )
+{
+    for( size_t i = 0; i < m_Config.GetCount(); i++ )
+        if( m_Config.Item( i )->m_pDashboardWindow == window )
+            m_pListCtrlDashboards->SetItemState( i, wxLIST_STATE_SELECTED, wxLIST_STATE_SELECTED );
 }
 
 void DashboardPreferencesDialog::OnCloseDialog( wxCloseEvent& event )
@@ -3641,13 +3580,13 @@ void DashboardPreferencesDialog::OnCloseDialog( wxCloseEvent& event )
 
 void DashboardPreferencesDialog::SaveDashboardConfig()
 {
-    g_iDashSpeedMax = m_pSpinSpeedMax->GetValue();
-    g_iDashCOGDamp = m_pSpinCOGDamp->GetValue();
-    g_iDashSOGDamp = m_pSpinSOGDamp->GetValue();
+    g_iDashSpeedMax = m_pSpinSpeedMax->GetInt();
+    g_iDashCOGDamp = m_pSpinCOGDamp->GetInt();
+    g_iDashSOGDamp = m_pSpinSOGDamp->GetInt();
     g_iUTCOffset = m_pChoiceUTCOffset->GetSelection() - 24;
     g_iDashSpeedUnit = m_pChoiceSpeedUnit->GetSelection() - 1;
     double DashDBTOffset = m_pSpinDBTOffset->GetValue();
-    switch (g_iDashDepthUnit - 3) {
+    switch (m_offsetUnit - 3) {
     case 1:
         g_dDashDBTOffset = DashDBTOffset / 3.2808399;
         break;
@@ -3780,6 +3719,7 @@ void DashboardPreferencesDialog::OnDashboardAdd( wxCommandEvent& event )
     dwc->m_bIsVisible = true;
     dwc->m_bPersVisible = true;
     m_Config.Add( dwc );
+    m_pListCtrlDashboards->SetItemState( idx, wxLIST_STATE_SELECTED, wxLIST_STATE_SELECTED );
 }
 
 void DashboardPreferencesDialog::OnDashboardDelete( wxCommandEvent& event )
@@ -3812,14 +3752,18 @@ void DashboardPreferencesDialog::UpdateButtonsState()
 
 void DashboardPreferencesDialog::OnInstrumentAdd( wxCommandEvent& event )
 {
-    AddInstrumentDlg pdlg( (wxWindow *) event.GetEventObject(), wxID_ANY );
+    AddInstrumentDlg pdlg( this, wxID_ANY );
 
-    if( pdlg.ShowModal() == wxID_OK ) {
+    if( pdlg.ShowModal() == wxID_OK && pdlg.GetInstrumentAdded() != ID_DBP_LAST_ENTRY ) {
         wxListItem item;
         (void) getListItemForInstrument( item, pdlg.GetInstrumentAdded() );
         item.SetId( m_pListCtrlInstruments->GetItemCount() );
-        m_pListCtrlInstruments->InsertItem( item );
+        const long added = m_pListCtrlInstruments->InsertItem( item );
         m_pListCtrlInstruments->SetColumnWidth( 0, wxLIST_AUTOSIZE );
+        m_pListCtrlInstruments->SetItemState( added, wxLIST_STATE_SELECTED, wxLIST_STATE_SELECTED );
+#ifndef OWN_TITLE_ROW
+        m_pListCtrlInstruments->EnsureVisible( added );
+#endif
         UpdateButtonsState();
     }
 }
@@ -3899,11 +3843,7 @@ int wxCALLBACK InstrumentListSortCallback (wxIntPtr item1, wxIntPtr item2, wxInt
 
 AddInstrumentDlg::AddInstrumentDlg( wxWindow *pparent, wxWindowID id ) :
     wxDialog( pparent, id, _("Add instrument"), wxDefaultPosition, wxDefaultSize,
-              wxDEFAULT_DIALOG_STYLE
-#ifndef OWN_TITLE_ROW
-              | wxRESIZE_BORDER
-#endif
-              )
+              wxDEFAULT_DIALOG_STYLE | wxRESIZE_BORDER )
 {
     wxBoxSizer* itemBoxSizer01 = new wxBoxSizer( wxVERTICAL );
     SetSizer( itemBoxSizer01 );
@@ -3920,12 +3860,8 @@ AddInstrumentDlg::AddInstrumentDlg( wxWindow *pparent, wxWindowID id ) :
     imglist->Add( ListIcon( _T("instrument.svg"), icon20, *_img_instrument ) );
     imglist->Add( ListIcon( _T("dial.svg"), icon20, *_img_dial ) );
 
-    m_pListCtrlInstruments = new wxListCtrl( this, wxID_ANY, wxDefaultPosition,
-#ifdef OWN_TITLE_ROW
-                                             wxSize( 250, 180 ),
-#else
-                                             FromDIP( wxSize( 300, 320 ) ),
-#endif
+    m_pListCtrlInstruments = new NameList( this, wxID_ANY, wxDefaultPosition,
+                                             wxSize( ScreenPixels( this, 300 ), ScreenPixels( this, 320 ) ),
                                              wxLC_REPORT | wxLC_NO_HEADER | wxLC_SINGLE_SEL | wxLC_SORT_ASCENDING );
     itemBoxSizer01->Add( m_pListCtrlInstruments, 1, wxEXPAND | wxALL, 5 );
     m_pListCtrlInstruments->AssignImageList( imglist, wxIMAGE_LIST_SMALL );
@@ -3948,16 +3884,17 @@ AddInstrumentDlg::AddInstrumentDlg( wxWindow *pparent, wxWindowID id ) :
 #endif // _TACTICSPI_H_
     m_pListCtrlInstruments->SetColumnWidth( 0, wxLIST_AUTOSIZE );
     m_pListCtrlInstruments->SetItemState( 0, wxLIST_STATE_SELECTED, wxLIST_STATE_SELECTED );
-    Fit();
 #ifdef OWN_TITLE_ROW
-    m_pListCtrlInstruments->SetMinSize(wxSize(35 * GetCharWidth(),
-        wxMin(18 * GetCharHeight(), ::wxGetDisplaySize().y / 2)));
-    AddDialogTitleRow(this);
+    const int h = android_dialog::LineHeight();
+    m_pListCtrlInstruments->SetMinSize( wxSize( 16 * h,
+        wxMin( 20 * h, android_dialog::UsableScreen().height * 2 / 3 ) ) );
+    android_dialog::SetUpDialog( this, { m_pListCtrlInstruments } );
 #else
+    Fit();
     m_pListCtrlInstruments->SetMinSize( FromDIP( wxSize( 120, 80 ) ) );
     SetMinSize( ClientToWindowSize( GetSizer()->CalcMin() ) );
-#endif
     DimDialog( this );
+#endif
 }
 
 unsigned int AddInstrumentDlg::GetInstrumentAdded()
@@ -3965,7 +3902,7 @@ unsigned int AddInstrumentDlg::GetInstrumentAdded()
     long itemID = -1;
     itemID = m_pListCtrlInstruments->GetNextItem( itemID, wxLIST_NEXT_ALL, wxLIST_STATE_SELECTED );
 
-    return (int) m_pListCtrlInstruments->GetItemData( itemID );
+    return itemID < 0 ? ID_DBP_LAST_ENTRY : (int) m_pListCtrlInstruments->GetItemData( itemID );
 }
 
 //----------------------------------------------------------------
@@ -3997,17 +3934,23 @@ DashboardWindow::DashboardWindow(
     //wx2.9      itemBoxSizer = new wxWrapSizer( orient );
     itemBoxSizer = new wxBoxSizer( orient );
 #ifdef OWN_TITLE_ROW
-    m_titleRow = NewPaneTitleRow( this, auimgr, mycont->m_sCaption,
-                                  [this]() { m_plugin->CloseDashboard( this ); } );
-    wxBoxSizer* windowSizer = new wxBoxSizer( wxVERTICAL );
-    windowSizer->Add( m_titleRow, 0, wxEXPAND, 0 );
-    windowSizer->Add( itemBoxSizer, 1, wxEXPAND, 0 );
-    SetSizerAndFit( windowSizer );
-#elif defined( _TACTICSPI_H_ )
-    SetSizerAndFit( itemBoxSizer );
+    AddFrame();
 #else
     SetSizer( itemBoxSizer );
-#endif // _TACTICSPI_H_
+#endif
+#if wxCHECK_VERSION(3, 1, 3) && !defined(OWN_TITLE_ROW)
+    // Moved to a screen with another scale
+    Bind(wxEVT_DPI_CHANGED, [this](wxDPIChangedEvent& event) {
+        event.Skip();
+        CallAfter([this]() {
+            FitInstruments();
+            wxAuiPaneInfo& pane = m_pauimgr->GetPane(this);
+            if (!pane.IsOk()) return;
+            FitPane();
+            m_pauimgr->Update();
+        });
+    });
+#endif
 #ifdef _TACTICSPI_H_
     // Dynamic binding used for event handlers
     Bind( wxEVT_SIZE, &DashboardWindow::OnSize, this );
@@ -4030,29 +3973,345 @@ DashboardWindow::~DashboardWindow()
     }
 }
 
-// The client area without the title row, if there is one
-wxSize DashboardWindow::GetInstrumentArea() const
+wxWindow* DashboardWindow::InstrumentParent()
 {
-    wxSize size = GetClientSize();
 #ifdef OWN_TITLE_ROW
-    size.y = wxMax( 1, size.y - m_titleRow->GetRowHeight() );
+    return m_page->Contents();
+#else
+    return this;
 #endif
-    return size;
 }
 
-void DashboardWindow::OnSize( wxSizeEvent& event )
+void DashboardWindow::OnSize(wxSizeEvent& event)
 {
     event.Skip();
-    UseScale scale( this );
-    for( unsigned int i=0; i<m_ArrayOfInstrument.size(); i++ ) {
-        DashboardInstrument* inst = m_ArrayOfInstrument.Item(i)->m_pInstrument;
-        inst->SetMinSize( inst->GetSize( itemBoxSizer->GetOrientation(), GetInstrumentArea() ) );
-    }
+    SizeInstruments();
     Layout();
     Refresh();
 }
 
+// Gives the instruments the sizes for the present size of the window
+void DashboardWindow::SizeInstruments()
+{
+#ifdef OWN_TITLE_ROW
+    MeasureInstruments(true);
+#else
+    UseLook look(NULL, this);
+    const int orient = itemBoxSizer->GetOrientation();
+    const wxSize area = GetClientSize();
+    if (orient == wxHORIZONTAL) {
+        for (unsigned int i = 0; i<m_ArrayOfInstrument.size(); i++) {
+            DashboardInstrument* inst = m_ArrayOfInstrument.Item(i)->m_pInstrument;
+            inst->SetMinSize(inst->GetSize(orient, area));
+        }
+        return;
+    }
+    // Charts take any height they are offered: they share what the others leave
+    int left = area.y, charts = 0;
+    std::vector<int> heights, chart;
+    for (unsigned int i = 0; i<m_ArrayOfInstrument.size(); i++) {
+        DashboardInstrument* inst = m_ArrayOfInstrument.Item(i)->m_pInstrument;
+        chart.push_back(inst->GetSize(orient, wxSize(area.x, 10000)).y >= 10000);
+        heights.push_back(inst->GetSize(orient, wxSize(area.x, 0)).y);
+        charts += chart[i];
+        left -= heights[i];
+    }
+    for (wxSizerItem* item : itemBoxSizer->GetChildren())
+        if (item->IsSpacer()) left -= item->GetSpacer().y;
+    for (unsigned int i = 0; i<m_ArrayOfInstrument.size(); i++) {
+        DashboardInstrument* inst = m_ArrayOfInstrument.Item(i)->m_pInstrument;
+        const int extra = chart[i] && left > 0 ? left / charts : 0;
+        inst->SetMinSize(inst->GetSize(orient, wxSize(area.x, heights[i] + extra)));
+    }
+#endif
+}
+
+void DashboardWindow::RefreshInstruments()
+{
+#ifdef OWN_TITLE_ROW
+    // A Refresh() can wait for as long as there are NMEA sentences
+    if (!IsShownOnScreen()) return;
+    for (size_t i = 0; i < m_ArrayOfInstrument.GetCount(); i++)
+        android_dialog::RepaintNow(m_ArrayOfInstrument.Item(i)->m_pInstrument);
+#else
+    Refresh();
+#endif
+}
+
+#ifdef OWN_TITLE_ROW
+// Header bar above the instruments and a corner to drag below them. Android has
+// neither, and the instruments are not large enough for its screens by themselves.
+void DashboardWindow::AddFrame()
+{
+    using namespace android_dialog;
+    Frame frame;
+    frame.rect = [this]() { return GetScreenRect(); };
+    frame.move = [this](const wxPoint& pos) { MoveTo(pos); };
+    frame.resize = [this](const wxSize& size) { ResizeTo(size); };
+    frame.changed = [this]() { m_plugin->SaveConfig(); };
+    frame.close = [this]() { m_plugin->CloseDashboard(this); };
+    frame.menu = [this]() { ShowMenu(); };
+
+    IgnorePan(this);
+    wxFont font = GetFont();
+    font.SetPointSize(DialogFontSize());
+    SetFont(font);
+    m_titleRow = new TitleRow(this, m_Container->m_sCaption, frame);
+    m_titleRow->SetMinSize(m_titleRow->GetSizer()->GetMinSize());
+    m_grip = NewResizeGrip(this, frame);
+    m_shownZoom = 0.0;
+    MakeLook(m_Container->m_dZoom);
+
+    wxBoxSizer* windowSizer = new wxBoxSizer(wxVERTICAL);
+    windowSizer->Add(m_titleRow, 0, wxEXPAND, 0);
+    m_page = new ScrolledPage(this);
+    m_page->Contents()->SetSizer(itemBoxSizer);
+    m_page->SetMinSize(wxSize(1, 1));
+    windowSizer->Add(m_page, 1, wxEXPAND, 0);
+    windowSizer->Add(m_grip, 0, wxALIGN_RIGHT, 0);
+    SetSizer(windowSizer);
+}
+
+void DashboardWindow::CountDials(int *dials, int *others) const
+{
+    *dials = *others = 0;
+    for (size_t i = 0; i < m_ArrayOfInstrument.GetCount(); i++) {
+        if (dynamic_cast<DashboardInstrument_Dial*>(m_ArrayOfInstrument.Item(i)->m_pInstrument))
+            ++*dials;
+        else
+            ++*others;
+    }
+}
+
+// Below this the texts would be hard to read, so the window scrolls instead. Also the
+// least size that a window gets by itself, when the screen is too small for it.
+static const double READABLE_ZOOM = 0.75;
+
+// How small the user can make the instruments. Dials can still be read when they are
+// much smaller than a text would have to be.
+double DashboardWindow::SmallestZoom() const
+{
+    int dials, others;
+    CountDials(&dials, &others);
+    if (dials == 0) return READABLE_ZOOM;
+    return others ? 0.5 : 0.4;
+}
+
+// How much larger the texts are than the preferences ask for. In a window with dials
+// they have the size of the preferences, however large the dials are, as on a desktop.
+// They get smaller only when there would be no room for them. Without dials there is
+// nothing but text to enlarge, so it follows the window.
+double DashboardWindow::TextZoom(double zoom) const
+{
+    int dials, others;
+    CountDials(&dials, &others);
+    if (dials == 0) return zoom;
+    return wxMin(1.0, others ? zoom : zoom / READABLE_ZOOM);
+}
+
+void DashboardWindow::MakeLook(double zoom)
+{
+    // The fonts of the preferences are for a desktop, where dialogs have 10 points
+    const double points = TextZoom(zoom) * android_dialog::DialogFontSize() / 10.0;
+    const wxString face = android_dialog::FontFace();
+    auto scaled = [points, face](const wxFont* font) {
+        const int size = font->GetPointSize();
+        wxFont result = android_dialog::SizedFont(*font, (size > 0 ? size : 10) * points);
+        if (!face.IsEmpty()) result.SetFaceName(face);
+        return result;
+    };
+    m_look.title = scaled(g_pFontTitle);
+    m_look.data = scaled(g_pFontData);
+    m_look.label = scaled(g_pFontLabel);
+    m_look.small_ = scaled(g_pFontSmall);
+    m_look.scale = zoom * android_dialog::ScreenScale();
+}
+
+// Measures the instruments with the present look, and gives them their sizes.
+// Returns what they need together. All are as wide (or high) as the widest one.
+// Not as wide as the window: the header bar can need more than small instruments
+// do, and dials get higher with their width.
+wxSize DashboardWindow::MeasureInstruments(bool apply)
+{
+    UseLook look(&m_look, this);
+    const int orient = itemBoxSizer->GetOrientation();
+    const bool vertical = orient == wxVERTICAL;
+    int across = 0;
+    for (size_t i = 0; i < m_ArrayOfInstrument.GetCount(); i++) {
+        const wxSize size = m_ArrayOfInstrument.Item(i)->m_pInstrument->GetSize(orient, wxSize(0, 0));
+        across = wxMax(across, vertical ? size.x : size.y);
+    }
+    int along = 0;
+    for (size_t i = 0; i < m_ArrayOfInstrument.GetCount(); i++) {
+        DashboardInstrument* inst = m_ArrayOfInstrument.Item(i)->m_pInstrument;
+        const wxSize size = inst->GetSize(orient, vertical ? wxSize(across, 0) : wxSize(0, across));
+        along += vertical ? size.y : size.x;
+        if (apply) inst->SetMinSize(size);
+    }
+    for (wxSizerItem* item : itemBoxSizer->GetChildren())
+        if (item->IsSpacer()) along += vertical ? item->GetSpacer().y : item->GetSpacer().x;
+    return vertical ? wxSize(across, along) : wxSize(along, across);
+}
+
+// What the floating frame adds around this window
+wxSize DashboardWindow::GetFrameSize() const
+{
+    const wxAuiPaneInfo& pane = m_pauimgr->GetPane(const_cast<DashboardWindow*>(this));
+    if (!pane.IsOk() || !pane.frame) return wxSize(0, 0);
+    wxSize size = pane.frame->GetSize() - pane.frame->GetClientSize();
+    size.IncTo(wxSize(0, 0));
+    return size;
+}
+
+wxRect DashboardWindow::GetScreenRect() const
+{
+    const wxAuiPaneInfo& pane = m_pauimgr->GetPane(const_cast<DashboardWindow*>(this));
+    if (pane.IsOk() && pane.frame) return pane.frame->GetRect();
+    return wxRect(ClientToScreen(wxPoint(0, 0)), GetSize());
+}
+
+void DashboardWindow::ApplyZoom(bool again)
+{
+    const bool vertical = itemBoxSizer->GetOrientation() == wxVERTICAL;
+    const wxRect screen = android_dialog::UsableScreen();
+    const wxSize frame = GetFrameSize();
+    const int bar = android_dialog::ScrollBarWidth();
+    const wxSize rows(m_titleRow->GetMinSize().x,
+                      m_titleRow->GetMinSize().y + m_grip->GetMinSize().y);
+    const wxSize room(screen.width - frame.x, screen.height - frame.y - rows.y);
+    // Along: the direction in which the instruments follow each other
+    const int roomAlong = vertical ? room.y : room.x, roomAcross = vertical ? room.x : room.y;
+    const int wantAlong = m_Container->m_nAlong, wantAcross = m_Container->m_nAcross;
+    double zoom = wxMax(SmallestZoom(), wxMin(10.0, m_Container->m_dZoom));
+    // Smaller than readable only if the user has made it so
+    const double least = wxMin(READABLE_ZOOM, zoom);
+    int along = 1, across = 1;
+    for (int i = 0; i < 30; i++) {
+        MakeLook(zoom);
+        const wxSize all = MeasureInstruments(false);
+        along = wxMax(1, vertical ? all.y : all.x);
+        across = wxMax(1, vertical ? all.x : all.y);
+        // Shows a part of the instruments only if the user wants that
+        const bool fits = across <= roomAcross && (along <= roomAlong || wantAlong > 0);
+        if (fits || zoom <= least) break;
+        double part = (double)roomAcross / across;
+        if (wantAlong <= 0) part = wxMin(part, (double)roomAlong / along);
+        zoom = wxMax(least, zoom * wxMin(0.99, part));
+    }
+    // What is shown of them. A scroll bar takes room beside the instruments.
+    int shownAlong = wantAlong > 0 ? wxMin(along, wantAlong) : along;
+    shownAlong = wxMin(shownAlong, roomAlong);
+    int shownAcross = wantAcross > 0 ? wxMin(across, wantAcross) : across;
+    if (shownAlong < along) shownAcross += bar;
+    shownAcross = wxMin(shownAcross, roomAcross);
+    if (shownAcross < across) shownAlong = wxMin(shownAlong + bar, roomAlong);
+    wxSize size = vertical ? wxSize(shownAcross, shownAlong) : wxSize(shownAlong, shownAcross);
+    size = wxSize(wxMax(size.x, rows.x), size.y + rows.y) + frame;
+    m_shownZoom = zoom;
+    m_titleRow->SetCaption(m_Container->m_sCaption);
+
+    wxColour back, text;
+    GetGlobalColor(_T("DASHB"), &back);
+    GetInkColour(&text);
+    m_titleRow->SetColours();
+    const int line = wxMax(1, wxRound(16 * m_look.scale));
+    android_dialog::StylePane(this, back, text, line);
+    for (size_t i = 0; i < m_ArrayOfInstrument.GetCount(); i++) {
+        DashboardInstrument* inst = m_ArrayOfInstrument.Item(i)->m_pInstrument;
+        inst->SetLook(&m_look);
+        for (wxWindow* child : inst->GetChildren()) {
+            child->SetFont(m_look.label);
+            // The button above a chart
+            if (wxDynamicCast(child, wxButton)) child->SetSize(0, 0, 5 * line / 2, 3 * line / 2);
+        }
+    }
+
+    SetMinSize(wxSize(1, 1));
+    wxAuiPaneInfo& pane = m_pauimgr->GetPane(this);
+    if (pane.IsOk()) {
+        wxPoint pos = pane.floating_pos;
+        pos.x = wxMax(screen.x, wxMin(pos.x, screen.GetRight() + 1 - size.x));
+        pos.y = wxMax(screen.y, wxMin(pos.y, screen.GetBottom() + 1 - size.y));
+        // Not dockable, or it would stick to the screen edge when moved there
+        pane.MinSize(wxSize(1, 1)).BestSize(size).FloatingSize(size).FloatingPosition(pos)
+            .Float().Dockable(false);
+        if (pane.frame) pane.frame->SetMinSize(wxSize(1, 1));
+        m_pauimgr->Update();
+        wxAuiPaneInfo& updated = m_pauimgr->GetPane(this);
+        if (updated.IsOk() && updated.frame) {
+            // Or it takes the drags on the header bar and on the instruments
+            android_dialog::IgnorePan(updated.frame);
+            if (updated.frame->GetSize() != size) updated.frame->SetSize(size);
+        }
+        // A new window has its frame only now
+        if (!again && GetFrameSize() != frame) {
+            ApplyZoom(true);
+            return;
+        }
+    }
+    MeasureInstruments(true);
+    Layout();
+    m_page->FitContents();
+    Refresh();
+}
+
+void DashboardWindow::ResizeTo(const wxSize& size)
+{
+    // Across the instruments the window sets their size, down to where they can still
+    // be read. Along them it sets how much of them is shown: the rest scrolls.
+    if (size == GetScreenRect().GetSize()) return;
+    const bool vertical = itemBoxSizer->GetOrientation() == wxVERTICAL;
+    const wxSize frame = GetFrameSize();
+    const int bar = android_dialog::ScrollBarWidth();
+    const int least = 4 * android_dialog::LineHeight();
+    wxSize inside(size.x - frame.x, size.y - frame.y - m_titleRow->GetMinSize().y -
+        m_grip->GetMinSize().y);
+    inside.IncTo(wxSize(least, least));
+    const int wantAlong = vertical ? inside.y : inside.x;
+    int wantAcross = vertical ? inside.x : inside.y;
+
+    MakeLook(m_shownZoom);
+    const wxSize now = MeasureInstruments(false);
+    const double perZoom = wxMax(1, vertical ? now.x : now.y) / m_shownZoom;
+    const double smallest = SmallestZoom();
+    double zoom = 1.0;
+    int along = 0, across = 0;
+    auto measure = [&]() {
+        zoom = wxMax(smallest, wxMin(10.0, wantAcross / perZoom));
+        MakeLook(zoom);
+        const wxSize all = MeasureInstruments(false);
+        along = vertical ? all.y : all.x;
+        across = vertical ? all.x : all.y;
+    };
+    measure();
+    if (along > wantAlong) {   // room for the scroll bar
+        wantAcross = wxMax(least, wantAcross - bar);
+        measure();
+    }
+    m_Container->m_dZoom = zoom;
+    m_Container->m_nAcross = wantAcross < across - 2 && zoom <= smallest ? wantAcross : 0;
+    m_Container->m_nAlong = wantAlong < along ? wantAlong : 0;
+    ApplyZoom();
+}
+
+void DashboardWindow::MoveTo(const wxPoint& pos)
+{
+    wxAuiPaneInfo& pane = m_pauimgr->GetPane(this);
+    if (!pane.IsOk()) return;
+    pane.FloatingPosition(pos).Float().Dockable(false);
+    if (pane.frame)
+        pane.frame->Move(pos);
+    else
+        m_pauimgr->Update();
+}
+#endif
+
 void DashboardWindow::OnContextMenu( wxContextMenuEvent& event )
+{
+    ShowMenu();
+}
+
+void DashboardWindow::ShowMenu()
 {
     wxMenu* contextMenu = new wxMenu();
 
@@ -4075,6 +4334,13 @@ void DashboardWindow::OnContextMenu( wxContextMenuEvent& event )
 
     contextMenu->AppendSeparator();
     contextMenu->Append( ID_DASH_PREFS, _("Preferences...") );
+#ifdef __OCPN__ANDROID__
+    // Menus have the small system font there
+    const wxFont *font = GetOCPNScaledFont_PlugIn( "Menu", 0 );
+    if( font && font->IsOk() )
+        for( wxMenuItem *item : contextMenu->GetMenuItems() )
+            if( !item->IsSeparator() ) item->SetFont( *font );
+#endif
     PopupMenu( contextMenu );
     delete contextMenu;
 }
@@ -4088,13 +4354,12 @@ void DashboardWindow::OnContextMenuSelect( wxCommandEvent& event )
 
     switch( event.GetId() ){
     case ID_DASH_PREFS: {
-      m_plugin->ShowPreferencesDialog(
-#ifdef _TACTICSPI_H_
-                m_plugin->pGetPluginFrame() // running dialog from plugin, can delete all windows
-#else
-                this
-#endif //  _TACTICSPI_H_
-        );
+        // Later: this window can be deleted in the dialog, but not while it handles this
+        dashboard_pi *plugin = m_plugin;
+        DashboardWindow *window = this;
+        m_pauimgr->GetManagedWindow()->CallAfter( [plugin, window]() {
+            plugin->ShowPreferencesOf( window );
+        } );
         return; // Does it's own save.
     }
     case ID_DASH_VERTICAL: {
@@ -4131,82 +4396,129 @@ void DashboardWindow::SetColorScheme( PI_ColorScheme cs )
     wxColour col;
     GetGlobalColor( _T("DASHL"), &col );
     SetBackgroundColour( col );
+#ifdef OWN_TITLE_ROW
+    m_titleRow->SetColours();
+    ApplyZoom();
+#endif
 
     Refresh( false );
 }
 
 void DashboardWindow::ChangePaneOrientation( int orient, bool updateAUImgr )
 {
-#ifdef _TACTICSPI_H_
-    wxRect rect = m_plugin->pGetPluginFrame()->GetRect();
-    wxPoint position;
-    position.x = rect.x + 100;
-    position.y = rect.y + 100;
-    if ( orient == this->GetSizerOrientation() ) {
-        wxAuiPaneInfo p = m_pauimgr->GetPane( m_Container->m_pDashboardWindow );
-        if ( p.IsOk() && p.IsDocked() ) {
-            rect = m_plugin->pGetPluginFrame()->GetRect();
-            if ( p.dock_direction ==  wxAUI_DOCK_RIGHT )
-                position.x = rect.x + rect.width - 325;
-            else
-                if ( p.dock_direction ==  wxAUI_DOCK_BOTTOM)
-                    position.y = rect.y + rect.height - 400;
-            m_pauimgr->GetPane( m_Container->m_pDashboardWindow ).FloatingPosition( position ).Float(); // undock if docked
-            m_pauimgr->DetachPane( this );
-            wxSize sz = GetMinSize();
-            m_Container->m_sName = MakeName();
-            bool isvertical = ( (orient == wxVERTICAL) ? true : false );
-            m_pauimgr->AddPane(
-                this, wxAuiPaneInfo().Name( m_Container->m_sName ).Caption(
-                    m_Container->m_sCaption ).CaptionVisible( true ).TopDockable( !isvertical ).BottomDockable(
-                        !isvertical ).LeftDockable( false ).RightDockable( isvertical ).MinSize( sz ).BestSize(
-                    sz ).FloatingSize( sz ).FloatingPosition( position ).Float().Show( m_Container->m_bIsVisible ) );
-            if ( updateAUImgr ){
-                m_pauimgr->Update();
-            } // then update (saving in event handler)
-            return;
-        } // then a docked container, undock request
-    } // else there is no orientation request, check if this is undock request
-    // orientation change request
-#endif // _TACTICSPI_H_
+    const bool same = orient == GetSizerOrientation();
+    if( !same ) m_Container->m_nAlong = m_Container->m_nAcross = 0;
+    const wxRect rect = m_pauimgr->GetManagedWindow()->GetRect();
+    wxPoint position( rect.x + 100, rect.y + 100 );
+    const wxAuiPaneInfo& old = m_pauimgr->GetPane( this );
+    if( same && old.IsOk() && old.IsDocked() ) { // undock: near to where it was
+        if( old.dock_direction == wxAUI_DOCK_RIGHT )
+            position.x = rect.x + rect.width - 325;
+        else if( old.dock_direction == wxAUI_DOCK_BOTTOM )
+            position.y = rect.y + rect.height - 400;
+    }
     m_pauimgr->DetachPane( this );
     SetSizerOrientation( orient );
     bool vertical = orient == wxVERTICAL;
-    //wxSize sz = GetSize( orient, wxDefaultSize );
     wxSize sz = GetMinSize();
     // We must change Name to reset AUI perpective
     m_Container->m_sName = MakeName();
     m_pauimgr->AddPane(
         this, wxAuiPaneInfo().Name( m_Container->m_sName ).Caption(
             m_Container->m_sCaption ).CaptionVisible( true ).TopDockable( !vertical ).BottomDockable(
-                !vertical ).LeftDockable(
-#ifdef _TACTICSPI_H_
-                    false
-#else
-                    vertical
-#endif // _TACTICSPI_H_
-                    ).RightDockable( vertical ).MinSize( sz ).BestSize(
-                    sz ).FloatingSize( sz ).FloatingPosition(
-#ifdef _TACTICSPI_H_
-                        position
-#else
-                        100, 100
-#endif // _TACTICSPI_H_
-                        ).Float().Show( m_Container->m_bIsVisible ) );
-    if ( updateAUImgr ) m_pauimgr->Update();
+                !vertical ).LeftDockable( false ).RightDockable( vertical ).MinSize( sz ).BestSize(
+                    sz ).FloatingSize( sz ).FloatingPosition( position ).Float().Show( m_Container->m_bIsVisible ) );
+#ifdef OWN_TITLE_ROW
+    ApplyZoom();
+#endif
+    if( updateAUImgr ) {
+        m_pauimgr->Update();
+#ifndef OWN_TITLE_ROW
+        FitPane();
+        m_pauimgr->Update();
+#endif
+    }
 }
 
-void DashboardWindow::SetSizerOrientation( int orient )
+void DashboardWindow::SetSizerOrientation(int orient)
 {
-    itemBoxSizer->SetOrientation( orient );
+    itemBoxSizer->SetOrientation(orient);
     /* We must reset all MinSize to ensure we start with new default */
-    for (wxWindow* child : GetChildren()) {
-        child->SetMinSize( wxDefaultSize );
-    }
-    SetMinSize( wxDefaultSize );
-    Fit();
-    SetMinSize( GetSizer()->GetMinSize() );
+    for (size_t i = 0; i < m_ArrayOfInstrument.GetCount(); i++)
+        m_ArrayOfInstrument.Item(i)->m_pInstrument->SetMinSize(wxDefaultSize);
+#ifndef OWN_TITLE_ROW   // there in ApplyZoom
+    SetMinSize(wxDefaultSize);
+    FitInstruments();
+#endif
 }
+
+#ifndef OWN_TITLE_ROW
+// The window as small as its instruments allow, and that as its least size
+void DashboardWindow::FitInstruments()
+{
+    UseLook look(NULL, this);
+    const int orient = itemBoxSizer->GetOrientation();
+    const bool vertical = orient == wxVERTICAL;
+    // All as wide (or high) as the widest one: dials get higher with their width
+    int across = 0;
+    if (vertical)
+        for (size_t i = 0; i < m_ArrayOfInstrument.GetCount(); i++)
+            across = wxMax(across, m_ArrayOfInstrument.Item(i)->m_pInstrument->MenuTitleWidth());
+    for (int pass = 0; pass < 2; pass++) {
+        for (size_t i = 0; i < m_ArrayOfInstrument.GetCount(); i++) {
+            DashboardInstrument* inst = m_ArrayOfInstrument.Item(i)->m_pInstrument;
+            const wxSize size = inst->GetSize(orient, vertical ? wxSize(across, 0) : wxSize(0, across));
+            inst->SetMinSize(size);
+            if (pass == 0) across = wxMax(across, vertical ? size.x : size.y);
+        }
+    }
+    Fit();
+    Layout();
+    SetMinSize(GetSizer()->GetMinSize());
+}
+#endif
+
+// Measures the instruments again and gives them the room that they need now
+void DashboardWindow::FontsChanged()
+{
+#ifdef OWN_TITLE_ROW
+    ApplyZoom();
+#else
+    // A window that the user has made larger keeps its size if that is enough
+    const wxSize size = GetClientSize(), least = GetMinSize();
+    const wxSize keep(size.x > least.x ? size.x : 0, size.y > least.y ? size.y : 0);
+    SetSizerOrientation(GetSizerOrientation());
+    FitPane(keep);
+    // FitInstruments() has made this window small. If its frame keeps its size, wxAUI
+    // does not lay it out again.
+    const wxAuiPaneInfo& pane = m_pauimgr->GetPane(this);
+    SetSize(pane.IsOk() && pane.frame ? pane.frame->GetClientSize() : size);
+    SizeInstruments();
+    Layout();
+#endif
+    Refresh();
+}
+
+#ifndef OWN_TITLE_ROW
+// Makes the window as large as the instruments need, and not smaller than least. For
+// a window that floats already, wxAUI takes the size with the caption and the borders.
+void DashboardWindow::FitPane(const wxSize& least)
+{
+    wxAuiPaneInfo& pane = m_pauimgr->GetPane(this);
+    if (!pane.IsOk()) return;
+    const wxSize size = GetMinSize();
+    wxSize outer = size;
+    outer.IncTo(least);
+    if (pane.frame) {
+        const wxSize border = pane.frame->GetSize() - pane.frame->GetClientSize();
+        outer += border;
+        pane.frame->SetMinSize(size + border);
+    }
+    pane.MinSize(size).BestSize(size).FloatingSize(outer);
+    // Not every version of wxAUI does this in Update()
+    if (pane.frame) pane.frame->SetSize(outer);
+}
+#endif
 
 int DashboardWindow::GetSizerOrientation()
 {
@@ -4243,32 +4555,24 @@ void DashboardWindow::SetInstrumentList( wxArrayInt list )
 
        */
 
-    UseScale scale( this );
+    wxWindow* parent = InstrumentParent();
     m_ArrayOfInstrument.Clear();
-
     itemBoxSizer->Clear( true );
-
-#ifdef _TACTICSPI_H_
-    GetSizer()->SetSizeHints( this );
-    Layout();
-    Refresh();
-#endif // _TACTICSPI_H_
-
 
     for( size_t i = 0; i < list.GetCount(); i++ ) {
         int id = list.Item( i );
         DashboardInstrument *instrument = NULL;
         switch( id ){
         case ID_DBP_I_POS:
-            instrument = new DashboardInstrument_Position( this, wxID_ANY,
+            instrument = new DashboardInstrument_Position( parent, wxID_ANY,
                                                            getInstrumentCaption( id ) );
             break;
         case ID_DBP_I_SOG:
-            instrument = new DashboardInstrument_Single( this, wxID_ANY,
+            instrument = new DashboardInstrument_Single( parent, wxID_ANY,
                                                          getInstrumentCaption( id ), OCPN_DBP_STC_SOG, _T("%5.2f") );
             break;
         case ID_DBP_D_SOG:
-            instrument = new DashboardInstrument_Speedometer( this, wxID_ANY,
+            instrument = new DashboardInstrument_Speedometer( parent, wxID_ANY,
                                                               getInstrumentCaption( id ), OCPN_DBP_STC_SOG, 0, g_iDashSpeedMax );
             ( (DashboardInstrument_Dial *) instrument )->SetOptionLabel( g_iDashSpeedMax / 20 + 1,
                                                                          DIAL_LABEL_HORIZONTAL );
@@ -4279,15 +4583,15 @@ void DashboardWindow::SetInstrumentList( wxArrayInt list )
                 OCPN_DBP_STC_STW, _T("STW\n%.2f"), DIAL_POSITION_BOTTOMLEFT );
             break;
         case ID_DBP_I_COG:
-            instrument = new DashboardInstrument_Single( this, wxID_ANY,
+            instrument = new DashboardInstrument_Single( parent, wxID_ANY,
                                                          getInstrumentCaption( id ), OCPN_DBP_STC_COG, _T("%.0f") );
             break;
         case ID_DBP_M_COG:
-            instrument = new DashboardInstrument_Single( this, wxID_ANY,
+            instrument = new DashboardInstrument_Single( parent, wxID_ANY,
                                                          getInstrumentCaption( id ), OCPN_DBP_STC_MCOG, _T("%.0f") );
             break;
         case ID_DBP_D_COG:
-            instrument = new DashboardInstrument_Compass( this, wxID_ANY,
+            instrument = new DashboardInstrument_Compass( parent, wxID_ANY,
                                                           getInstrumentCaption( id ), OCPN_DBP_STC_COG );
             ( (DashboardInstrument_Dial *) instrument )->SetOptionMarker( 5,
                                                                           DIAL_MARKER_SIMPLE, 2 );
@@ -4297,7 +4601,7 @@ void DashboardWindow::SetInstrumentList( wxArrayInt list )
                 OCPN_DBP_STC_SOG, _T("SOG\n%.2f"), DIAL_POSITION_BOTTOMLEFT );
             break;
         case ID_DBP_D_HDT:
-            instrument = new DashboardInstrument_Compass( this, wxID_ANY,
+            instrument = new DashboardInstrument_Compass( parent, wxID_ANY,
                                                           getInstrumentCaption( id ), OCPN_DBP_STC_HDT );
             ( (DashboardInstrument_Dial *) instrument )->SetOptionMarker( 5,
                                                                           DIAL_MARKER_SIMPLE, 2 );
@@ -4307,21 +4611,21 @@ void DashboardWindow::SetInstrumentList( wxArrayInt list )
                 OCPN_DBP_STC_STW, _T("STW\n%.2f"), DIAL_POSITION_BOTTOMLEFT );
             break;
         case ID_DBP_I_STW:
-            instrument = new DashboardInstrument_Single( this, wxID_ANY,
+            instrument = new DashboardInstrument_Single( parent, wxID_ANY,
                                                          getInstrumentCaption( id ), OCPN_DBP_STC_STW, _T("%.2f") );
             break;
         case ID_DBP_I_HDT: //true heading
             // TODO: Option True or Magnetic
-            instrument = new DashboardInstrument_Single( this, wxID_ANY,
+            instrument = new DashboardInstrument_Single( parent, wxID_ANY,
                                                          getInstrumentCaption( id ), OCPN_DBP_STC_HDT, _T("%.0f") );
             break;
         case ID_DBP_I_HDM:  //magnetic heading
-            instrument = new DashboardInstrument_Single( this, wxID_ANY,
+            instrument = new DashboardInstrument_Single( parent, wxID_ANY,
                                                          getInstrumentCaption( id ), OCPN_DBP_STC_HDM, _T("%.0f") );
             break;
         case ID_DBP_D_AW:
         case ID_DBP_D_AWA:
-            instrument = new DashboardInstrument_Wind( this, wxID_ANY,
+            instrument = new DashboardInstrument_Wind( parent, wxID_ANY,
                                                        getInstrumentCaption( id ), OCPN_DBP_STC_AWA );
             ( (DashboardInstrument_Dial *) instrument )->SetOptionMainValue( _T("%.0f"),
                                                                              DIAL_POSITION_BOTTOMLEFT );
@@ -4329,11 +4633,11 @@ void DashboardWindow::SetInstrumentList( wxArrayInt list )
                 OCPN_DBP_STC_AWS, _T("%.1f"), DIAL_POSITION_INSIDE );
             break;
         case ID_DBP_I_AWS:
-            instrument = new DashboardInstrument_Single( this, wxID_ANY,
+            instrument = new DashboardInstrument_Single( parent, wxID_ANY,
                                                          getInstrumentCaption( id ), OCPN_DBP_STC_AWS, _T("%.2f") );
             break;
         case ID_DBP_D_AWS:
-            instrument = new DashboardInstrument_Speedometer( this, wxID_ANY,
+            instrument = new DashboardInstrument_Speedometer( parent, wxID_ANY,
                                                               getInstrumentCaption( id ), OCPN_DBP_STC_AWS, 0, 45 );
             ( (DashboardInstrument_Dial *) instrument )->SetOptionLabel( 5,
                                                                          DIAL_LABEL_HORIZONTAL );
@@ -4353,7 +4657,7 @@ void DashboardWindow::SetInstrumentList( wxArrayInt list )
 #endif // _TACTICSPI_H_
             break;
         case ID_DBP_D_TW: //True Wind angle +-180deg on boat axis
-            instrument = new DashboardInstrument_TrueWindAngle( this, wxID_ANY,
+            instrument = new DashboardInstrument_TrueWindAngle( parent, wxID_ANY,
                                                                 getInstrumentCaption( id ), OCPN_DBP_STC_TWA );
             ( (DashboardInstrument_Dial *) instrument )->SetOptionMainValue( _T("%.0f"),
                                                                              DIAL_POSITION_BOTTOMLEFT );
@@ -4361,7 +4665,7 @@ void DashboardWindow::SetInstrumentList( wxArrayInt list )
                 OCPN_DBP_STC_TWS, _T("%.1f"), DIAL_POSITION_INSIDE );
             break;
         case ID_DBP_D_AWA_TWA: //App/True Wind angle +-180deg on boat axis
-            instrument = new DashboardInstrument_AppTrueWindAngle(this, wxID_ANY,
+            instrument = new DashboardInstrument_AppTrueWindAngle(parent, wxID_ANY,
                                                                   getInstrumentCaption(id), OCPN_DBP_STC_AWA | OCPN_DBP_STC_TWA);
             ((DashboardInstrument_Dial *)instrument)->SetOptionMainValue(_T("%.0f"),
                                                                          DIAL_POSITION_NONE);
@@ -4369,7 +4673,7 @@ void DashboardWindow::SetInstrumentList( wxArrayInt list )
                 OCPN_DBP_STC_TWS | OCPN_DBP_STC_AWS, _T("%.1f"), DIAL_POSITION_NONE);
             break;
         case ID_DBP_D_TWD: //True Wind direction and speed
-            instrument = new DashboardInstrument_WindCompass( this, wxID_ANY,
+            instrument = new DashboardInstrument_WindCompass( parent, wxID_ANY,
                                                               getInstrumentCaption( id ), OCPN_DBP_STC_TWD );
             ( (DashboardInstrument_Dial *) instrument )->SetOptionMainValue( _T("%.0f"),
                                                                              DIAL_POSITION_BOTTOMLEFT );
@@ -4377,19 +4681,19 @@ void DashboardWindow::SetInstrumentList( wxArrayInt list )
                 OCPN_DBP_STC_TWS2, _T("%.1f"), DIAL_POSITION_INSIDE );
             break;
         case ID_DBP_I_DPT:
-            instrument = new DashboardInstrument_Single( this, wxID_ANY,
+            instrument = new DashboardInstrument_Single( parent, wxID_ANY,
                                                          getInstrumentCaption( id ), OCPN_DBP_STC_DPT, _T("%5.1f") );
             break;
         case ID_DBP_D_DPT:
-            instrument = new DashboardInstrument_Depth( this, wxID_ANY,
+            instrument = new DashboardInstrument_Depth( parent, wxID_ANY,
                                                         getInstrumentCaption( id ) );
             break;
         case ID_DBP_I_TMP: //water temperature
-            instrument = new DashboardInstrument_Single( this, wxID_ANY,
+            instrument = new DashboardInstrument_Single( parent, wxID_ANY,
                                                          getInstrumentCaption( id ), OCPN_DBP_STC_TMP, _T("%2.1f") );
             break;
         case ID_DBP_I_MDA: //barometric pressure
-            instrument = new DashboardInstrument_Single( this, wxID_ANY,
+            instrument = new DashboardInstrument_Single( parent, wxID_ANY,
 #ifdef _TACTICSPI_H_
                                                          getInstrumentCaption( id ), OCPN_DBP_STC_MDA, _T("%5.1f") );
 #else
@@ -4397,7 +4701,7 @@ void DashboardWindow::SetInstrumentList( wxArrayInt list )
 #endif // _TACTICSPI_H_
             break;
         case ID_DBP_D_MDA: //barometric pressure
-            instrument = new DashboardInstrument_Speedometer( this, wxID_ANY,
+            instrument = new DashboardInstrument_Speedometer( parent, wxID_ANY,
                                                               getInstrumentCaption( id ), OCPN_DBP_STC_MDA, 940, 1040 );
             ( (DashboardInstrument_Dial *) instrument )->SetOptionLabel( 10,
                                                                          DIAL_LABEL_HORIZONTAL );
@@ -4407,41 +4711,41 @@ void DashboardWindow::SetInstrumentList( wxArrayInt list )
                                                                              DIAL_POSITION_INSIDE );
             break;
         case ID_DBP_I_ATMP: //air temperature
-            instrument = new DashboardInstrument_Single( this, wxID_ANY,
+            instrument = new DashboardInstrument_Single( parent, wxID_ANY,
                                                          getInstrumentCaption( id ), OCPN_DBP_STC_ATMP, _T("%2.1f") );
             break;
         case ID_DBP_I_VLW1: // Trip Log
-            instrument = new DashboardInstrument_Single( this, wxID_ANY,
+            instrument = new DashboardInstrument_Single( parent, wxID_ANY,
                                                          getInstrumentCaption( id ), OCPN_DBP_STC_VLW1, _T("%2.1f") );
             break;
 
         case ID_DBP_I_VLW2: // Sum Log
-            instrument = new DashboardInstrument_Single( this, wxID_ANY,
+            instrument = new DashboardInstrument_Single( parent, wxID_ANY,
                                                          getInstrumentCaption( id ), OCPN_DBP_STC_VLW2, _T("%2.1f") );
             break;
 
         case ID_DBP_I_TWA: //true wind angle
-            instrument = new DashboardInstrument_Single( this, wxID_ANY,
+            instrument = new DashboardInstrument_Single( parent, wxID_ANY,
                                                          getInstrumentCaption( id ), OCPN_DBP_STC_TWA, _T("%5.0f") );
             break;
         case ID_DBP_I_TWD: //true wind direction
-            instrument = new DashboardInstrument_Single( this, wxID_ANY,
+            instrument = new DashboardInstrument_Single( parent, wxID_ANY,
                                                          getInstrumentCaption( id ), OCPN_DBP_STC_TWD, _T("%5.0f") );
             break;
         case ID_DBP_I_TWS: // true wind speed
-            instrument = new DashboardInstrument_Single( this, wxID_ANY,
+            instrument = new DashboardInstrument_Single( parent, wxID_ANY,
                                                          getInstrumentCaption( id ), OCPN_DBP_STC_TWS, _T("%2.2f") );
             break;
         case ID_DBP_I_AWA: //apparent wind angle
-            instrument = new DashboardInstrument_Single( this, wxID_ANY,
+            instrument = new DashboardInstrument_Single( parent, wxID_ANY,
                                                          getInstrumentCaption( id ), OCPN_DBP_STC_AWA, _T("%5.0f") );
             break;
         case ID_DBP_I_VMG:
-            instrument = new DashboardInstrument_Single( this, wxID_ANY,
+            instrument = new DashboardInstrument_Single( parent, wxID_ANY,
                                                          getInstrumentCaption( id ), OCPN_DBP_STC_VMG, _T("%5.2f") );
             break;
         case ID_DBP_D_VMG:
-            instrument = new DashboardInstrument_Speedometer( this, wxID_ANY,
+            instrument = new DashboardInstrument_Speedometer( parent, wxID_ANY,
                                                               getInstrumentCaption( id ), OCPN_DBP_STC_VMG, 0, g_iDashSpeedMax );
             ( (DashboardInstrument_Dial *) instrument )->SetOptionLabel( 1,
                                                                          DIAL_LABEL_HORIZONTAL );
@@ -4451,88 +4755,88 @@ void DashboardWindow::SetInstrumentList( wxArrayInt list )
                 OCPN_DBP_STC_SOG, _T("SOG\n%.2f"), DIAL_POSITION_BOTTOMLEFT );
             break;
         case ID_DBP_I_RSA:
-            instrument = new DashboardInstrument_Single( this, wxID_ANY,
+            instrument = new DashboardInstrument_Single( parent, wxID_ANY,
                                                          getInstrumentCaption( id ), OCPN_DBP_STC_RSA, _T("%5.0f") );
             break;
         case ID_DBP_D_RSA:
-            instrument = new DashboardInstrument_RudderAngle( this, wxID_ANY,
+            instrument = new DashboardInstrument_RudderAngle( parent, wxID_ANY,
                                                               getInstrumentCaption( id ) );
             break;
         case ID_DBP_I_SAT:
-            instrument = new DashboardInstrument_Single( this, wxID_ANY,
+            instrument = new DashboardInstrument_Single( parent, wxID_ANY,
                                                          getInstrumentCaption( id ), OCPN_DBP_STC_SAT, _T("%5.0f") );
             break;
         case ID_DBP_D_GPS:
-            instrument = new DashboardInstrument_GPS( this, wxID_ANY,
+            instrument = new DashboardInstrument_GPS( parent, wxID_ANY,
                                                       getInstrumentCaption( id ) );
             break;
         case ID_DBP_I_PTR:
-            instrument = new DashboardInstrument_Position( this, wxID_ANY,
+            instrument = new DashboardInstrument_Position( parent, wxID_ANY,
                                                            getInstrumentCaption( id ), OCPN_DBP_STC_PLA, OCPN_DBP_STC_PLO );
             break;
         case ID_DBP_I_GPSUTC:
-            instrument = new DashboardInstrument_Clock( this, wxID_ANY,
+            instrument = new DashboardInstrument_Clock( parent, wxID_ANY,
                                                         getInstrumentCaption( id ) );
             break;
         case ID_DBP_I_SUN:
-            instrument = new DashboardInstrument_Sun( this, wxID_ANY,
+            instrument = new DashboardInstrument_Sun( parent, wxID_ANY,
                                                       getInstrumentCaption( id ) );
             break;
         case ID_DBP_D_MON:
-            instrument = new DashboardInstrument_Moon( this, wxID_ANY,
+            instrument = new DashboardInstrument_Moon( parent, wxID_ANY,
                                                        getInstrumentCaption( id ) );
             break;
         case ID_DBP_D_WDH:
-            instrument = new DashboardInstrument_WindDirHistory(this, wxID_ANY,
+            instrument = new DashboardInstrument_WindDirHistory(parent, wxID_ANY,
                                                                 getInstrumentCaption( id ) );
             break;
         case ID_DBP_D_BPH:
-            instrument = new DashboardInstrument_BaroHistory(this, wxID_ANY,
+            instrument = new DashboardInstrument_BaroHistory(parent, wxID_ANY,
                                                              getInstrumentCaption( id ) );
             break;
         case ID_DBP_I_FOS:
-            instrument = new DashboardInstrument_FromOwnship( this, wxID_ANY,
+            instrument = new DashboardInstrument_FromOwnship( parent, wxID_ANY,
                                                               getInstrumentCaption( id ) );
             break;
         case ID_DBP_I_PITCH:
-            instrument = new DashboardInstrument_Single(this, wxID_ANY,
+            instrument = new DashboardInstrument_Single(parent, wxID_ANY,
                                                         getInstrumentCaption(id), OCPN_DBP_STC_PITCH, _T("%2.1f"));
             break;
         case ID_DBP_I_HEEL:
-            instrument = new DashboardInstrument_Single(this, wxID_ANY,
+            instrument = new DashboardInstrument_Single(parent, wxID_ANY,
                                                         getInstrumentCaption(id), OCPN_DBP_STC_HEEL, _T("%2.1f"));
             break;
             // any clock display with "LCL" in the format string is converted from UTC to local TZ
         case ID_DBP_I_SUNLCL:
-            instrument = new DashboardInstrument_Sun( this, wxID_ANY,
+            instrument = new DashboardInstrument_Sun( parent, wxID_ANY,
                                                       getInstrumentCaption( id ), _T( "%02i:%02i:%02i LCL" ) );
             break;
         case ID_DBP_I_GPSLCL:
-            instrument = new DashboardInstrument_Clock( this, wxID_ANY,
+            instrument = new DashboardInstrument_Clock( parent, wxID_ANY,
                                                         getInstrumentCaption( id ), OCPN_DBP_STC_CLK, _T( "%02i:%02i:%02i LCL" ) );
             break;
         case ID_DBP_I_CPULCL:
-            instrument = new DashboardInstrument_CPUClock( this, wxID_ANY,
+            instrument = new DashboardInstrument_CPUClock( parent, wxID_ANY,
                                                            getInstrumentCaption( id ), _T( "%02i:%02i:%02i LCL" ) );
 			break;
 #ifdef _TACTICSPI_H_
 		case ID_DBP_I_CURRDIR:
-			instrument = new DashboardInstrument_Single(this, wxID_ANY,
+			instrument = new DashboardInstrument_Single(parent, wxID_ANY,
 				getInstrumentCaption(id), OCPN_DBP_STC_CURRDIR, _T("%2.0f"));
 			break;
 		case ID_DBP_I_CURRSPD:
-			instrument = new DashboardInstrument_Single(this, wxID_ANY,
+			instrument = new DashboardInstrument_Single(parent, wxID_ANY,
 				getInstrumentCaption(id), OCPN_DBP_STC_CURRSPD, _T("%2.2f"));
 			break;
         case ID_DBP_I_LEEWAY:
             instrument = new DashboardInstrument_Single(
-                this, wxID_ANY,
+                parent, wxID_ANY,
                 getInstrumentCaption(id), OCPN_DBP_STC_LEEWAY,
                 _T("%2.1f"));
             break;
         case ID_DBP_D_BRG:  // Bearing Compass
             instrument = new TacticsInstrument_BearingCompass(
-                this, wxID_ANY,
+                parent, wxID_ANY,
                 getInstrumentCaption(id), OCPN_DBP_STC_COG |
                 OCPN_DBP_STC_BRG | OCPN_DBP_STC_CURRDIR |
                 OCPN_DBP_STC_CURRSPD | OCPN_DBP_STC_TWA |
@@ -4550,7 +4854,7 @@ void DashboardWindow::SetInstrumentList( wxArrayInt list )
             break;
         case ID_DBP_D_POLCOMP: // Polar Compass
             instrument = new TacticsInstrument_PolarCompass(
-                this, wxID_ANY,
+                parent, wxID_ANY,
                 getInstrumentCaption(id), OCPN_DBP_STC_COG |
                 OCPN_DBP_STC_BRG | OCPN_DBP_STC_CURRDIR |
                 OCPN_DBP_STC_CURRSPD | OCPN_DBP_STC_TWA |
@@ -4638,7 +4942,7 @@ void DashboardWindow::SetInstrumentList( wxArrayInt list )
             break;
         case ID_DBP_V_IFLX:
             instrument = new TacticsInstrument_StreamoutSingle(
-                this, wxID_ANY,
+                parent, wxID_ANY,
                 getInstrumentCaption(id),
                 OCPN_DBP_STC_LAT          |
                 OCPN_DBP_STC_LON          |
@@ -4701,27 +5005,27 @@ void DashboardWindow::SetInstrumentList( wxArrayInt list )
             break;
         case ID_DBP_D_POLPERF:
             instrument = new TacticsInstrument_PolarPerformance(
-                this, wxID_ANY, getInstrumentCaption(id));
+                parent, wxID_ANY, getInstrumentCaption(id));
             break;
         case ID_DBP_D_AVGWIND:
             instrument = new TacticsInstrument_AvgWindDir(
-                this, wxID_ANY, getInstrumentCaption(id));
+                parent, wxID_ANY, getInstrumentCaption(id));
             break;
         case ID_DBP_I_ENGPRPM:
             instrument = new DashboardInstrument_Single(
-                this, wxID_ANY,
+                parent, wxID_ANY,
                 getInstrumentCaption(id), OCPN_DBP_STC_ENGPRPM,
                 _T("%4.0f rpm"));
             break;
         case ID_DBP_I_ENGPTEMP:
             instrument = new DashboardInstrument_Single(
-                this, wxID_ANY,
+                parent, wxID_ANY,
                 getInstrumentCaption(id), OCPN_DBP_STC_ENGPTEMP,
                 _T("%3.0f \u00B0C"));
             break;
         case ID_DBP_I_ENGPOILP:
             instrument = new DashboardInstrument_Single(
-                this, wxID_ANY,
+                parent, wxID_ANY,
                 getInstrumentCaption(id), OCPN_DBP_STC_ENGPOILP,
                 _T("%3.1f bar"));
             break;
@@ -4729,37 +5033,27 @@ void DashboardWindow::SetInstrumentList( wxArrayInt list )
         }
         if( instrument ) {
             instrument->instrumentTypeId = id;
-#ifdef _TACTICSPI_H_
-            Unbind( wxEVT_SIZE, &DashboardWindow::OnSize, this );
-#endif // _TACTICSPI_H_
             m_ArrayOfInstrument.Add(
                 new DashboardInstrumentContainer(
                     id, instrument, instrument->GetCapacity() ) );
             itemBoxSizer->Add( instrument, 0, wxEXPAND, 0 );
-#ifdef _TACTICSPI_H_
-            Bind( wxEVT_SIZE, &DashboardWindow::OnSize, this );
-            GetSizer()->SetSizeHints( this );
-            Layout();
-#endif // _TACTICSPI_H_
-            if( itemBoxSizer->GetOrientation() == wxHORIZONTAL ) {
-                itemBoxSizer->AddSpacer( Px( 5 ) );
-#ifdef _TACTICSPI_H_
-                GetSizer()->SetSizeHints( this );
-                Layout();
-#endif // _TACTICSPI_H_
-            }
+            if( itemBoxSizer->GetOrientation() == wxHORIZONTAL )
+                itemBoxSizer->AddSpacer( 5 );
+#ifdef OWN_TITLE_ROW
+            m_page->DragToScroll( instrument );
+#endif
         }
     }
-#ifdef _TACTICSPI_H_
-    GetSizer()->SetSizeHints( this );
-    Layout();
-    Refresh();
-#else
-    Fit();
-    SetMinSize( GetSizer()->GetMinSize() );
-    Layout();
-#endif // _TACTICSPI_H_
-
+#ifndef OWN_TITLE_ROW   // there in the header bar, and the sizes in ApplyZoom
+    // The menu button: on the first instrument with a title, as others draw there
+    DashboardInstrument* first = NULL;
+    for (size_t i = 0; i < m_ArrayOfInstrument.GetCount(); i++) {
+        DashboardInstrument* inst = m_ArrayOfInstrument.Item(i)->m_pInstrument;
+        if (!first || (first->DrawsSoloInPane() && !inst->DrawsSoloInPane())) first = inst;
+    }
+    if (first) first->ShowMenuButton();
+    FitInstruments();
+#endif
 }
 
 void DashboardWindow::SendSentenceToAllInstruments(

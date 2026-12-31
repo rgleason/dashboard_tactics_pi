@@ -229,15 +229,15 @@ void TacticsInstrument_AvgWindDir::OnAvgTimeSliderUpdated(wxCommandEvent& event)
 
 wxSize TacticsInstrument_AvgWindDir::GetSize(int orient, wxSize hint)
 {
-  wxClientDC dc(this);
+  MeasureDC dc(this);
   int w;
   dc.GetTextExtent(m_title, &w, &m_TitleHeight, 0, 0, g_pFontTitle);
   m_TopLineHeight = Px(30);
   if (orient == wxHORIZONTAL) {
-    return wxSize(DefaultWidth, wxMax(m_TitleHeight+Px(140), hint.y));
+    return wxSize(CHART_WIDTH, wxMax(m_TitleHeight+CHART_HEIGHT, hint.y));
   }
   else {
-    return wxSize(wxMax(hint.x, DefaultWidth), wxMax(m_TitleHeight+Px(140), hint.y));
+    return wxSize(wxMax(hint.x, CHART_WIDTH), wxMax(m_TitleHeight+CHART_HEIGHT, hint.y));
   }
 }
 void TacticsInstrument_AvgWindDir::SetData(
@@ -260,7 +260,12 @@ void TacticsInstrument_AvgWindDir::Draw(wxGCDC* dc)
   wxSize size = GetClientSize();
   m_cx = size.x / 2;
 
+#ifdef TOUCH_CHARTS
+  // Qt draws it in the height it is given; high enough for a finger
+  m_AvgTimeSlider->SetSize(Px(10), 0, size.x - Px(20), Px(28));
+#else
   m_AvgTimeSlider->SetSize(Px(10), 0, size.x - Px(20), Px(5));
+#endif
   int w,h;
   m_AvgTimeSlider->GetSize(&w, &m_SliderHeight);
   m_height = size.y;
@@ -346,7 +351,7 @@ void TacticsInstrument_AvgWindDir::DrawForeground(wxGCDC* dc)
   dc->SetFont(*g_pFontData);
   col = OnDash(wxColour(255, 0, 0, 255)); //red, solid
   dc->SetTextForeground(col);
-  if (!m_IsRunning || std::isnan(m_WindDir))
+  if (!m_IsRunning || std::isnan(m_WindDir) || std::isnan(m_AvgWindDir))
     avgWindAngle = _T("---");
   else {
     double dir = wxRound(m_AvgWindDir);
@@ -427,7 +432,7 @@ void TacticsInstrument_AvgWindDir::DrawForeground(wxGCDC* dc)
   // wind speed
   //---------------------------------------------------------------------------------
   dc->SetFont(*g_pFontData);
-  if (!m_IsRunning || std::isnan(m_WindDir)){
+  if (!m_IsRunning || std::isnan(m_WindDir) || std::isnan(m_AvgWindDir)){
     minAngle = _T("---");
     maxAngle = _T("---");
   }

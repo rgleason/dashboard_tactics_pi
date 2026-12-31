@@ -410,20 +410,20 @@ msgid "Fonts"
 msgstr "Шрифты"
 
 #: src\dashboard_pi.cpp:3295
-msgid "Title:"
-msgstr "Заголовок:"
+msgid "Instrument Title:"
+msgstr ""
 
 #: src\dashboard_pi.cpp:3301
-msgid "Data:"
-msgstr "Данные:"
+msgid "Digital Data:"
+msgstr ""
 
 #: src\dashboard_pi.cpp:3307
-msgid "Label:"
-msgstr "Подпись:"
+msgid "Analog Data:"
+msgstr ""
 
 #: src\dashboard_pi.cpp:3313
-msgid "Small:"
-msgstr "Мелкий текст:"
+msgid "Dial Numbers:"
+msgstr ""
 
 #: src\dashboard_pi.cpp:3321
 msgid "Units, Ranges, Formats"
@@ -434,8 +434,8 @@ msgid "Speedometer max value:"
 msgstr "Предел спидометра:"
 
 #: src\dashboard_pi.cpp:3333
-msgid "Speed Over Ground Damping Factor:"
-msgstr "Коэффициент затухания SOG:"
+msgid "SOG Damping Factor:"
+msgstr "Скорость Относительно Грунта Коэффициент Демпфирования:"
 
 #: src\dashboard_pi.cpp:3339
 msgid "COG Damping Factor:"
@@ -974,10 +974,6 @@ msgstr "↑ Показать Полярную диаграмму"
 msgid "--"
 msgstr "--"
 
-#: src\wind_history.cpp:156
-msgid "Expor trate 10 Seconds"
-msgstr "Частота Экспорта 10 секунд"
-
 #: src\wind_history.cpp:697
 msgid "NNE"
 msgstr "ССВ"
@@ -1019,3 +1015,30 @@ msgstr "Общее"
 msgid "Max %.1f %s since %02d:%02d  Overall %.1f %s"
 msgstr "Макс %.1f %s с %02d:%02d общая %.1f %s"
 
+#: src/android_dialog.cpp
+msgid "Normal"
+msgstr ""
+
+#: src/android_dialog.cpp
+msgid "Bold"
+msgstr ""
+
+#: src/android_dialog.cpp
+msgid "Italic"
+msgstr ""
+
+#: src/android_dialog.cpp
+msgid "Bold italic"
+msgstr ""
+
+#: src/dashboard_pi.cpp
+msgid "Instrument Cluster"
+msgstr ""
+
+#: src/local_file.cpp
+msgid "The file cannot be written."
+msgstr ""
+
+#: src/tactics_pi.cpp
+msgid "The polar file cannot be read."
+msgstr ""

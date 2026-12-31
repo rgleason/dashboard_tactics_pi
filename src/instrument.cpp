@@ -34,21 +34,38 @@
 
 #include "instrument.h"
 #include "wx28compat.h"
+#include "android_dialog.h"
 
 double g_dInstrumentScale = 1.0;
 
-UseScale::UseScale(const wxWindow *window) : m_before(g_dInstrumentScale)
+UseLook::UseLook(InstrumentLook *look, const wxWindow *window) : m_used(look != NULL)
 {
-#ifdef __OCPN__ANDROID__
-      wxUnusedVar(window);
+      m_scale = g_dInstrumentScale;
+#ifndef OWN_TITLE_ROW
+      if (!m_used && window) g_dInstrumentScale = window->FromDIP(100) / 100.0;
 #else
-      g_dInstrumentScale = window->FromDIP(100) / 100.0;
+      wxUnusedVar(window);
 #endif
+      if (!m_used) return;
+      m_title = g_pFontTitle;
+      m_data = g_pFontData;
+      m_label = g_pFontLabel;
+      m_small = g_pFontSmall;
+      g_pFontTitle = &look->title;
+      g_pFontData = &look->data;
+      g_pFontLabel = &look->label;
+      g_pFontSmall = &look->small_;
+      g_dInstrumentScale = look->scale;
 }
 
-UseScale::~UseScale()
+UseLook::~UseLook()
 {
-      g_dInstrumentScale = m_before;
+      g_dInstrumentScale = m_scale;
+      if (!m_used) return;
+      g_pFontTitle = m_title;
+      g_pFontData = m_data;
+      g_pFontLabel = m_label;
+      g_pFontSmall = m_small;
 }
 
 wxBitmap TextBitmap(const wxWindow *window, int width, int height)
@@ -60,6 +77,26 @@ wxBitmap TextBitmap(const wxWindow *window, int width, int height)
       wxUnusedVar(window);
 #endif
       return bitmap;
+}
+
+void DrawDisc(wxDC *dc, int x, int y, int radius)
+{
+#ifdef __OCPN__ANDROID__
+      const wxPen pen = dc->GetPen();
+      if (pen.GetStyle() != wxPENSTYLE_TRANSPARENT) {
+            // Without a border it uses the brush
+            dc->SetPen(*wxTRANSPARENT_PEN);
+            dc->DrawCircle(x, y, radius);
+            // Then the border, filled with a colour that cannot be seen
+            dc->SetPen(pen);
+            const wxColour back = dc->GetTextBackground();
+            dc->SetTextBackground(wxColour(255, 255, 255, 0));
+            dc->DrawCircle(x, y, radius);
+            dc->SetTextBackground(back);
+            return;
+      }
+#endif
+      dc->DrawCircle(x, y, radius);
 }
 
 static double Brightness(const wxColour& c)
@@ -77,6 +114,9 @@ static double Contrast(const wxColour& a, const wxColour& b)
 
 void GetInkColour(wxColour *colour)
 {
+#ifdef OWN_TITLE_ROW
+      *colour = android_dialog::InstrumentInk();
+#else
       wxColour back;
       GetGlobalColor(_T("DASHB"), &back);
       GetGlobalColor(_T("DASHF"), colour);
@@ -92,6 +132,7 @@ void GetInkColour(wxColour *colour)
             *colour = wxColour(grey, grey, grey);
             if (Contrast(*colour, back) >= enough) return;
       }
+#endif
 }
 
 wxColour OnDash(const wxColour& colour)
@@ -142,13 +183,15 @@ DashboardInstrument::DashboardInstrument(wxWindow *pparent, wxWindowID id, wxStr
 #endif // _TACTICSPI_H_
       m_cap_flag = cap_flag;
       instrumentTypeId = 0;
+      m_look = NULL;
+      m_menuButton = false;
       SetBackgroundStyle( wxBG_STYLE_CUSTOM );
 #ifdef _TACTICSPI_H_
       SetDrawSoloInPane( drawSoloInPane );
 #else
       SetDrawSoloInPane(false);
 #endif // _TACTICSPI_H_
-      wxClientDC dc(this);
+      MeasureDC dc(this);
       int width;
       dc.GetTextExtent(m_title, &width, &m_TitleHeight, 0, 0, g_pFontTitle);
 
@@ -212,6 +255,29 @@ void DashboardInstrument::MouseEvent( wxMouseEvent &event )
     }
 }
 
+void DashboardInstrument::ShowMenuButton()
+{
+      m_menuButton = true;
+      Bind(wxEVT_LEFT_UP, [this](wxMouseEvent &event) {
+            if (event.GetX() < GetClientSize().x - MenuButtonWidth() || event.GetY() >= m_TitleHeight) {
+                  event.Skip();
+                  return;
+            }
+            wxContextMenuEvent menu(wxEVT_CONTEXT_MENU, GetId(), ClientToScreen(event.GetPosition()));
+            menu.SetEventObject(this);
+            GetParent()->GetEventHandler()->AddPendingEvent(menu);
+      });
+}
+
+int DashboardInstrument::MenuTitleWidth()
+{
+      if (!m_menuButton) return 0;
+      MeasureDC dc(this);
+      int width;
+      dc.GetTextExtent(m_title, &width, &m_TitleHeight, 0, 0, g_pFontTitle);
+      return (m_drawSoloInPane ? 0 : width + Px(10)) + MenuButtonWidth();
+}
+
 #ifdef _TACTICSPI_H_
     unsigned long long DashboardInstrument::GetCapacity()
 #else
@@ -231,8 +297,13 @@ void DashboardInstrument::OnEraseBackground(wxEraseEvent& WXUNUSED(evt))
 
 void DashboardInstrument::OnPaint( wxPaintEvent& WXUNUSED(event) )
 {
-    UseScale scale( this );
+    UseLook look( m_look, this );
+#ifdef __OCPN__ANDROID__
+    // Qt buffers the drawing itself
+    wxPaintDC pdc( this );
+#else
     wxAutoBufferedPaintDC pdc( this );
+#endif
     if( !pdc.IsOk() ) {
         wxLogMessage( _T("DashboardInstrument::OnPaint() fatal: wxAutoBufferedPaintDC.IsOk() false.") );
         return;
@@ -306,6 +377,25 @@ void DashboardInstrument::OnPaint( wxPaintEvent& WXUNUSED(event) )
         }
 #endif
     }
+
+    if( m_menuButton ) {   // three lines
+#ifdef __WXMSW__
+        wxDC &out( pdc );
+#else
+        wxDC &out( dc );
+#endif
+        const int width = MenuButtonWidth(), left = size.x - width;
+        GetGlobalColor( _T("DASHL"), &cl );
+        out.SetPen( wxPen( cl ) );
+        out.SetBrush( wxBrush( cl ) );
+        out.DrawRoundedRectangle( left, 0, width, m_TitleHeight, 3 );
+        GetInkColour( &cl );
+        out.SetPen( wxPen( cl, wxMax( 1, m_TitleHeight / 12 ) ) );
+        for( int i = 1; i <= 3; i++ ) {
+            const int y = m_TitleHeight * ( i + 1 ) / 6 + m_TitleHeight / 12;
+            out.DrawLine( left + width / 4, y, left + 3 * width / 4, y );
+        }
+    }
 }
 
 //----------------------------------------------------------------
@@ -330,7 +420,7 @@ DashboardInstrument_Single::DashboardInstrument_Single(wxWindow *pparent, wxWind
 
 wxSize DashboardInstrument_Single::GetSize( int orient, wxSize hint )
 {
-      wxClientDC dc(this);
+      MeasureDC dc(this);
       int w;
       dc.GetTextExtent(m_title, &w, &m_TitleHeight, 0, 0, g_pFontTitle);
       dc.GetTextExtent(_T("000"), &w, &m_DataHeight, 0, 0, g_pFontData);
@@ -490,7 +580,7 @@ DashboardInstrument_Position::DashboardInstrument_Position(wxWindow *pparent, wx
 
 wxSize DashboardInstrument_Position::GetSize( int orient, wxSize hint )
 {
-      wxClientDC dc(this);
+      MeasureDC dc(this);
       int w;
       dc.GetTextExtent(m_title, &w, &m_TitleHeight, 0, 0, g_pFontTitle);
       dc.GetTextExtent(_T("000  00.0000 W"), &w, &m_DataHeight, 0, 0, g_pFontData);

@@ -264,7 +264,7 @@ void DashboardInstrument_AppTrueWindAngle::DrawForeground(wxGCDC* dc)
 	brush1.SetStyle(wxBRUSHSTYLE_SOLID);
 	brush1.SetColour(cl);
 	dc->SetBrush(brush1);
-	dc->DrawCircle(m_cx, m_cy, m_radius / 8);
+	DrawDisc(dc, m_cx, m_cy, m_radius / 8);
 
 	/*True Wind*/
 #ifdef _TACTICSPI_H_

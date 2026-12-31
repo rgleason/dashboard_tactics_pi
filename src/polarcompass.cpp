@@ -543,7 +543,7 @@ void TacticsInstrument_PolarCompass::DrawBearing(wxGCDC* dc)
 
 	double value = deg2rad(m_Bearing) + deg2rad(m_AngleStart - ANGLE_OFFSET);
 
-	dc->DrawCircle(m_cx + (m_radius * 0.8 * cos(value)), m_cy + (m_radius * 0.75 * sin(value)), m_radius / 16);
+	DrawDisc(dc, m_cx + (m_radius * 0.8 * cos(value)), m_cy + (m_radius * 0.75 * sin(value)), m_radius / 16);
 	wxPoint brg[2];
 	brg[0].x = m_cx + (m_radius * 0.8 * cos(value));
 	brg[0].y = m_cy + (m_radius * 0.8 * sin(value));

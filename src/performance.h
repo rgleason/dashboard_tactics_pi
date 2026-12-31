@@ -133,7 +133,7 @@ public:
 
 	void setValue(wxString s, int row, int col);
 	void reset();
-	void loadPolar(wxString FilePath);        //fill the polar values from file in the lookup table
+	bool loadPolar(wxString FilePath);        //fill the polar values from file in the lookup table
     void saveLookupTable(wxString FilePath);  //save the outcome
 	void completePolar();    //complete the empty spots in the lookup table with simple average calculation
 	void CalculateLineAverages(int n, int min, int max);
@@ -294,8 +294,9 @@ protected:
 
     wxString    m_logfile;        //for data export
     wxFile     *m_ostreamlogfile; //for data export
-    bool        m_isExporting;      //for data export
+    bool        m_isExporting = false;    //for data export
     int         m_exportInterval; //for data export
+    long        m_lastExport = -1; //for data export, see ExportIsDue
     wxButton   *m_LogButton;     //for data export
     wxMenu     *m_pExportmenu;//for data export
     wxMenuItem *btn1Sec;//for data export

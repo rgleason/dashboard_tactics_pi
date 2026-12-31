@@ -123,8 +123,9 @@ protected:
 #ifdef _TACTICSPI_H_
     wxString    m_logfile;        //for data export
     wxFile     *m_ostreamlogfile; //for data export
-    bool        m_isExporting;      //for data export
+    bool        m_isExporting = false;    //for data export
     int         m_exportInterval; //for data export
+    long        m_lastExport = -1; //for data export, see ExportIsDue
     wxButton   *m_LogButton;     //for data export
     wxMenu     *m_pExportmenu;//for data export
     wxMenuBar  *m_pExportmenuBar;//for data export

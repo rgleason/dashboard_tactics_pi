@@ -97,7 +97,7 @@ DashboardInstrument_Dial::DashboardInstrument_Dial(
 
 wxSize DashboardInstrument_Dial::GetSize( int orient, wxSize hint )
 {
-      wxClientDC dc(this);
+      MeasureDC dc(this);
       int w;
       dc.GetTextExtent(m_title, &w, &m_TitleHeight, 0, 0, g_pFontTitle);
       if( orient == wxHORIZONTAL ) {
@@ -255,7 +255,7 @@ void DashboardInstrument_Dial::DrawFrame( wxGCDC* dc )
         GetInkColour(&cl);
         pen.SetColour( cl );
         dc->SetPen( pen );
-        dc->DrawCircle( m_cx, m_cy, m_radius );
+        DrawDisc(dc, m_cx, m_cy, m_radius );
     }
 }
 
@@ -555,7 +555,7 @@ void DashboardInstrument_Dial::DrawForeground(wxGCDC* dc)
       brush1.SetStyle(wxBRUSHSTYLE_SOLID);
       brush1.SetColour(cl);
       dc->SetBrush(brush1);
-      dc->DrawCircle(m_cx, m_cy, m_radius / 8);
+      DrawDisc(dc, m_cx, m_cy, m_radius / 8);
 
       dc->SetPen(*wxTRANSPARENT_PEN);
 

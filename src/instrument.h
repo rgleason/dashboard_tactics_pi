@@ -53,18 +53,64 @@
 const wxString DEGREE_SIGN = wxString::Format(_T("%c"), 0x00B0); // This is the degree sign in UTF8. It should be correctly handled on both Win & Unix
 
 // Sizes are for a desktop screen with 96 dots per inch. While an instrument is
-// measured or drawn, this is how much larger it must be. See UseScale.
+// measured or drawn, this is how much larger it must be. See UseLook.
 extern double g_dInstrumentScale;
 inline int Px(int size) { return size <= 0 ? size : wxMax(1, wxRound(size * g_dInstrumentScale)); }
 #define DefaultWidth Px(150)
 
-// Uses the scale of the window's screen until it goes out of scope
-class UseScale {
+// Charts. On a desktop the user makes the window wide enough for the texts above
+// a chart. On Android a window keeps its shape, so the chart has that width from
+// the start, and above it a button that a finger can hit.
+#if defined(__OCPN__ANDROID__) || defined(OWN_TITLE_ROW)
+#define TOUCH_CHARTS
+#define CHART_TOP_LINE 52
+#define CHART_WIDTH Px(320)
+#define CHART_HEIGHT Px(170)
+#else
+#define CHART_TOP_LINE 35
+#define CHART_WIDTH DefaultWidth
+#define CHART_HEIGHT Px(140)
+#endif
+
+// Where the text with the highest values goes: beside the present value, at this
+// point, or on Android beside the button
+inline wxPoint ChartNote(int x, int y)
+{
+#ifdef TOUCH_CHARTS
+      return wxPoint(Px(46), Px(6));
+#else
+      return wxPoint(x, y);
+#endif
+}
+
+extern wxFont *g_pFontTitle;
+extern wxFont *g_pFontData;
+extern wxFont *g_pFontLabel;
+extern wxFont *g_pFontSmall;
+
+// For the size of texts, outside of a paint event
+#if wxCHECK_VERSION(3, 3, 0)
+typedef wxInfoDC MeasureDC;
+#else
+typedef wxClientDC MeasureDC;
+#endif
+
+// The fonts and the scale for the instruments of one window (Android)
+struct InstrumentLook {
+      wxFont title, data, label, small_;
+      double scale;
+};
+
+// Uses a look instead of the fonts of the preferences until it goes out of scope
+class UseLook {
 public:
-      explicit UseScale(const wxWindow *window);
-      ~UseScale();
+      // Without a look the fonts stay, and the scale is that of the window's screen
+      UseLook(InstrumentLook *look, const wxWindow *window);
+      ~UseLook();
 private:
-      double m_before;
+      bool m_used;
+      wxFont *m_title, *m_data, *m_label, *m_small;
+      double m_scale;
 };
 
 // A bitmap to draw a text in, for this window. On Windows a plain bitmap counts as
@@ -79,12 +125,12 @@ void GetInkColour(wxColour *colour);
 // to the colour of the instrument text, as far as needed to be seen.
 wxColour OnDash(const wxColour& colour);
 
-extern wxFont *g_pFontTitle;
-extern wxFont *g_pFontData;
-extern wxFont *g_pFontLabel;
-extern wxFont *g_pFontSmall;
-
 wxString toSDMM ( int NEflag, double a );
+
+// A circle with the pen and the brush of the DC. Android's wxWidgets fills a circle
+// that has a border with the text background colour, whatever the brush is, and so
+// hides the numbers of a dial.
+void DrawDisc(wxDC *dc, int x, int y, int radius);
 
 class DashboardInstrument;
 class DashboardInstrument_Single;
@@ -201,6 +247,12 @@ public:
         ) = 0;
     void SetDrawSoloInPane(bool value);
     void MouseEvent( wxMouseEvent &event );
+    void SetLook(InstrumentLook *look) { m_look = look; }
+    // Shows a menu button at the top right. It opens the same menu as a right click.
+    void ShowMenuButton();
+    // The width that the title and this button need; 0 without the button
+    int MenuTitleWidth();
+    bool DrawsSoloInPane() const { return m_drawSoloInPane; }
       
     int               instrumentTypeId;
 
@@ -216,7 +268,10 @@ protected:
 
     virtual void Draw(wxGCDC* dc) = 0;
 private:
+    int MenuButtonWidth() const { return 3 * m_TitleHeight / 2; }
     bool m_drawSoloInPane;
+    bool m_menuButton;
+    InstrumentLook *m_look;
 #ifdef _TACTICSPI_H_
     wxTimer *m_DPBITickTimer;
     void OnDPBITimerTick(wxTimerEvent &event);

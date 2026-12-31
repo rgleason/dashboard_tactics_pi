@@ -63,7 +63,7 @@ DashboardInstrument_GPS::DashboardInstrument_GPS( wxWindow *parent, wxWindowID i
 
 wxSize DashboardInstrument_GPS::GetSize( int orient, wxSize hint )
 {
-      wxClientDC dc(this);
+      MeasureDC dc(this);
       int w;
       dc.GetTextExtent(m_title, &w, &m_TitleHeight, 0, 0, g_pFontTitle);
       m_cy = Px(57);
@@ -124,7 +124,7 @@ void DashboardInstrument_GPS::DrawFrame(wxGCDC* dc)
       pen.SetWidth(Px(1));
       dc->SetPen(pen);
 
-      dc->DrawCircle(m_cx, m_cy, m_radius);
+      DrawDisc(dc, m_cx, m_cy, m_radius);
 
       dc->SetFont(*g_pFontSmall);
 
@@ -165,8 +165,8 @@ void DashboardInstrument_GPS::DrawFrame(wxGCDC* dc)
 
       pen.SetStyle(wxPENSTYLE_DOT);
       dc->SetPen(pen);
-      dc->DrawCircle(m_cx, m_cy, m_radius * sin(deg2rad(45)));
-      dc->DrawCircle(m_cx, m_cy, m_radius * sin(deg2rad(20)));
+      DrawDisc(dc, m_cx, m_cy, m_radius * sin(deg2rad(45)));
+      DrawDisc(dc, m_cx, m_cy, m_radius * sin(deg2rad(20)));
 
       //        wxSHORT_DASH is not supported on GTK, and it destroys the pen.
 #ifndef __WXGTK__

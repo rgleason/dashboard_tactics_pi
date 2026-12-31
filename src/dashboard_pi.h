@@ -65,8 +65,10 @@
 //#define     MY_API_VERSION_MINOR    6
 #endif // _TACTICSPI_H_
 
+#include <functional>
+
 #include "nmea0183.h"
-#include "title_row.h"
+#include "prefs_page.h"
 #include "instrument.h"
 #include "speedometer.h"
 #include "compass.h"
@@ -117,6 +119,9 @@ public:
             m_sCaption         = sourcecont->m_sCaption;
             m_sOrientation     = sourcecont->m_sOrientation;
             m_aInstrumentList  = sourcecont->m_aInstrumentList;
+            m_dZoom            = sourcecont->m_dZoom;
+            m_nAlong           = sourcecont->m_nAlong;
+            m_nAcross          = sourcecont->m_nAcross;
     }
 #endif // _TACTICSPI_H_
  
@@ -130,6 +135,10 @@ DashboardWindow              *m_pDashboardWindow;
     wxString                  m_sCaption;
     wxString                  m_sOrientation;
     wxArrayInt                m_aInstrumentList;
+    // For Android: how large the instruments are, and how much of them is shown
+    // along and across the direction in which they follow each other (0: all)
+    double                    m_dZoom = 1.0;
+    int                       m_nAlong = 0, m_nAcross = 0;
 };
 
 class DashboardInstrumentContainer
@@ -231,6 +240,8 @@ public:
     int GetToolbarToolCount(void);
     void OnToolbarToolCallback(int id);
     void ShowPreferencesDialog( wxWindow* parent );
+    // The same, and starts with the settings of this window
+    void ShowPreferencesOf( DashboardWindow *window );
     void SetColorScheme(PI_ColorScheme cs);
     void OnPaneClose( wxAuiManagerEvent& event );
     void UpdateAuiStatus(void);
@@ -243,7 +254,7 @@ public:
     void SetPluginMessage(wxString &message_id, wxString &message_body);
 #ifdef _TACTICSPI_H_
     wxWindow *pGetPluginFrame(void) { return m_pluginFrame; }
-    void ApplyConfig( bool init=false );
+    void ApplyConfig(void);
 #endif // _TACTICSPI_H_
 
 #ifdef _TACTICSPI_H_
@@ -256,6 +267,7 @@ public:
 #endif // _TACTICSPI_H_
     
 private:
+    DashboardWindow    *m_preferencesOf = NULL;
     bool LoadConfig(void);
 #ifndef _TACTICSPI_H_
     void ApplyConfig(void);
@@ -346,22 +358,25 @@ public:
     void OnInstrumentUp(wxCommandEvent& event);
     void OnInstrumentDown(wxCommandEvent& event);
     void SaveDashboardConfig();
+    void SelectDashboard( DashboardWindow *window );
+
+    std::function<void()>         m_OnApply;   // shows the changes in the windows
 
     wxArrayOfDashboard            m_Config;
 #ifdef _TACTICSPI_H_
     wxNotebook                   *m_itemNotebook;
 #endif // _TACTICSPI_H_
-    wxFontPickerCtrl             *m_pFontPickerTitle;
-    wxFontPickerCtrl             *m_pFontPickerData;
-    wxFontPickerCtrl             *m_pFontPickerLabel;
-    wxFontPickerCtrl             *m_pFontPickerSmall;
-    wxSpinCtrl                   *m_pSpinSpeedMax;
-    wxSpinCtrl                   *m_pSpinCOGDamp;
-    wxSpinCtrl                   *m_pSpinSOGDamp;
+    FontPicker                   *m_pFontPickerTitle;
+    FontPicker                   *m_pFontPickerData;
+    FontPicker                   *m_pFontPickerLabel;
+    FontPicker                   *m_pFontPickerSmall;
+    NumberField                  *m_pSpinSpeedMax;
+    NumberField                  *m_pSpinCOGDamp;
+    NumberField                  *m_pSpinSOGDamp;
     wxChoice                     *m_pChoiceUTCOffset;
     wxChoice                     *m_pChoiceSpeedUnit;
     wxChoice                     *m_pChoiceDepthUnit;
-    wxSpinCtrlDouble             *m_pSpinDBTOffset;
+    NumberField                  *m_pSpinDBTOffset;
     wxChoice                     *m_pChoiceDistanceUnit;
     wxChoice                     *m_pChoiceWindSpeedUnit;
 #ifdef _TACTICSPI_H_
@@ -373,14 +388,15 @@ private:
     void UpdateDashboardButtonsState(void);
     void UpdateButtonsState(void);
     int                           curSel;
-    wxListCtrl                   *m_pListCtrlDashboards;
+    int                           m_offsetUnit;   // of the depth offset that is shown
+    NameList                     *m_pListCtrlDashboards;
     wxBitmapButton               *m_pButtonAddDashboard;
     wxBitmapButton               *m_pButtonDeleteDashboard;
     wxPanel                      *m_pPanelDashboard;
     wxTextCtrl                   *m_pTextCtrlCaption;
     wxCheckBox                   *m_pCheckBoxIsVisible;
     wxChoice                     *m_pChoiceOrientation;
-    wxListCtrl                   *m_pListCtrlInstruments;
+    NameList                     *m_pListCtrlInstruments;
     wxButton                     *m_pButtonAdd;
     wxButton                     *m_pButtonEdit;
     wxButton                     *m_pButtonDelete;
@@ -397,7 +413,7 @@ public:
     unsigned int GetInstrumentAdded();
 
 private:
-    wxListCtrl*                   m_pListCtrlInstruments;
+    NameList*                     m_pListCtrlInstruments;
 
 };
 
@@ -437,6 +453,12 @@ public:
     int GetSizerOrientation();
     void OnSize( wxSizeEvent& evt );
     void OnContextMenu( wxContextMenuEvent& evt );
+    void ShowMenu();
+    void RefreshInstruments();
+    void FontsChanged();
+#ifndef OWN_TITLE_ROW
+    void FitPane( const wxSize& least = wxSize( 0, 0 ) );
+#endif
     void OnContextMenuSelect( wxCommandEvent& evt );
     bool isInstrumentListEqual( const wxArrayInt& list );
     void SetInstrumentList( wxArrayInt list );
@@ -458,11 +480,36 @@ public:
 
     DashboardWindowContainer* m_Container;
 #ifdef OWN_TITLE_ROW
-    TitleRow* m_titleRow;
+    // Sizes the window and its instruments to its zoom, or less if the screen
+    // is too small for that.
+    void ApplyZoom( bool again = false );
 #endif
+    // What the instruments are children of
+    wxWindow* InstrumentParent();
 
 private:
-    wxSize GetInstrumentArea() const;
+      void SizeInstruments();
+#ifndef OWN_TITLE_ROW
+      void FitInstruments();
+#endif
+#ifdef OWN_TITLE_ROW
+      void AddFrame();
+      void MakeLook( double zoom );
+      double TextZoom( double zoom ) const;
+      double SmallestZoom() const;
+      void CountDials( int *dials, int *others ) const;
+      wxSize MeasureInstruments( bool apply );
+      wxSize GetFrameSize() const;
+      wxRect GetScreenRect() const;
+      void ResizeTo( const wxSize& size );
+      void MoveTo( const wxPoint& pos );
+
+      android_dialog::TitleRow* m_titleRow;
+      wxWindow*                 m_grip;
+      android_dialog::ScrolledPage* m_page;   // has the instruments
+      InstrumentLook            m_look;
+      double                    m_shownZoom;
+#endif
 
     wxAuiManager         *m_pauimgr;
     dashboard_pi*         m_plugin;

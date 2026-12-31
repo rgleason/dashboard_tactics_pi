@@ -61,13 +61,13 @@ set(TITLE_NAME "DashboardTactics")
 set(PACKAGE_CONTACT "Rick Gleason")
 set(VERSION_MAJOR 1)
 set(VERSION_MINOR 7)
-set(VERSION_PATCH 72)
+set(VERSION_PATCH 73)
 set(VERSION_TWEAK 0)
 set(SHORT_DESCRIPTION "Dashboard and Tactics")
 set(LONG_DESCRIPTION "Dashboard PlugIn with Tactics for OpenCPN  Provides navigation instruments enhanced with performance functions and alternative input/output functions.") 
 
 set(CPACK_PACKAGE_CONTACT "Rick Gleason")
-set(VERSION_DATE  "28/12/2026")#DD/MM/YYYY format
+set(VERSION_DATE  "31/12/2026")#DD/MM/YYYY format
 set(OCPN_MIN_VERSION "ov58")
 
 set(OCPN_API_VERSION_MAJOR "1")
@@ -168,7 +168,6 @@ add_definitions(-DUSE_S57)
 
 SET(SRC_DASHBOARD
     src/dashboard_pi.h
-    src/title_row.h
     src/dashboard_pi.cpp
     src/dim_dialog.h
     src/dim_dialog.cpp
@@ -200,6 +199,14 @@ SET(SRC_DASHBOARD
     src/baro_history.h
     src/from_ownship.cpp
     src/from_ownship.h
+    src/android_dialog.h
+    src/android_dialog.cpp
+    src/number_field.h
+    src/number_field.cpp
+    src/local_file.h
+    src/local_file.cpp
+    src/gles_overlay.h
+    src/prefs_page.h
 )
 
 IF (TACTICS_INSTRUMENTS)
